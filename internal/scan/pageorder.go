@@ -30,7 +30,19 @@ func (s *Scanner) RemapPageOrder(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		c, err := formats.Open(filepath.Join(lib.Root, filepath.FromSlash(it.Path)), it.Format, s.Limits)
+		realRoot, err := filepath.EvalSymlinks(lib.Root)
+		if err != nil {
+			s.Log.Warn("page order: cannot resolve library root; will retry", "item", it.ID, "err", err)
+			failed++
+			continue
+		}
+		abs := filepath.Join(realRoot, filepath.FromSlash(it.Path))
+		if !insideRoot(realRoot, abs) {
+			s.Log.Warn("page order: path outside library root; skipping", "item", it.ID)
+			failed++
+			continue
+		}
+		c, err := formats.Open(abs, it.Format, s.Limits)
 		if err != nil {
 			s.Log.Warn("page order: cannot open; will retry", "item", it.ID, "err", err)
 			failed++

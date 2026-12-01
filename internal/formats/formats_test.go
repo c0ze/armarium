@@ -160,6 +160,85 @@ func TestCacheReusesAndClosesEvicted(t *testing.T) {
 	}
 }
 
+func TestCacheForgetDuringInFlightOpenDoesNotCacheStale(t *testing.T) {
+	c := NewCache[Container](2)
+	started, resume := make(chan struct{}), make(chan struct{})
+	first := &fakeContainer{}
+	done := make(chan struct{})
+	var got Container
+	var rel func()
+	go func() {
+		defer close(done)
+		got, rel, _ = c.Get(1, func() (Container, error) {
+			close(started)
+			<-resume
+			return first, nil
+		})
+	}()
+	<-started
+	c.Forget(1)
+	close(resume)
+	<-done
+	if got != first {
+		t.Fatal("in-flight caller should receive its own handle")
+	}
+	second := &fakeContainer{}
+	got2, rel2, _ := c.Get(1, func() (Container, error) { return second, nil })
+	if got2 != second {
+		t.Fatal("stale container was cached across Forget")
+	}
+	rel2()
+	if first.closed {
+		t.Fatal("stale container closed before in-flight caller released")
+	}
+	rel()
+	if !first.closed {
+		t.Fatal("stale container not closed on release")
+	}
+}
+
+func TestSolidRARRejectsOversizedSkippedEntry(t *testing.T) {
+	p := tu.WriteSolidRAR(t, t.TempDir(), "bomb.cbr",
+		tu.Entry{Name: "junk.bin", Data: bytes.Repeat([]byte("A"), 2048)},
+		tu.Entry{Name: "01.png", Data: []byte("tiny")},
+	)
+	c, err := Open(p, "cbr", Limits{MaxEntryBytes: 1024, MaxEntries: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, _, err := c.Page(0); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("oversized skipped solid entry: got %v, want ErrTooLarge", err)
+	}
+}
+
+func TestArchivePreflightLimitsHandleTrailingAndPrefixedBytes(t *testing.T) {
+	dir := t.TempDir()
+	entries := []tu.Entry{
+		{Name: "01.png", Data: []byte("a")},
+		{Name: "02.png", Data: []byte("b")},
+		{Name: "03.png", Data: []byte("c")},
+	}
+	// ZIP with trailing bytes after EOCD must still be caught by checkZipLimits.
+	zp := tu.WriteZip(t, dir, "trail.cbz", entries...)
+	zb, _ := os.ReadFile(zp)
+	os.WriteFile(zp, append(zb, '!'), 0o644)
+	zf, _ := os.Open(zp)
+	st, _ := zf.Stat()
+	err := checkZipLimits(zf, st.Size(), Limits{MaxEntries: 2})
+	zf.Close()
+	if !errors.Is(err, ErrTooMany) {
+		t.Fatalf("trailing-byte zip preflight: got %v, want ErrTooMany", err)
+	}
+	// Prefixed (SFX-style) RAR must still be caught by checkRarLimits.
+	rp := tu.WriteRAR(t, dir, "sfx.cbr", entries...)
+	rb, _ := os.ReadFile(rp)
+	os.WriteFile(rp, append([]byte("SFX-STUB-PREFIX"), rb...), 0o644)
+	if err := checkRarLimits(rp, Limits{MaxEntries: 2}); !errors.Is(err, ErrTooMany) {
+		t.Fatalf("prefixed rar preflight: got %v, want ErrTooMany", err)
+	}
+}
+
 type fakeContainer struct{ closed bool }
 
 func (f *fakeContainer) Pages() int                              { return 0 }

@@ -82,6 +82,9 @@ type rarContainer struct {
 }
 
 func openRar(p string, lim Limits) (Container, error) {
+	if err := checkRarLimits(p, lim); err != nil {
+		return nil, err
+	}
 	rfs, err := rardecode.OpenFS(p, rardecode.MaxDictionarySize(maxRarDict))
 	if err != nil {
 		return nil, err
@@ -182,26 +185,40 @@ func (c *rarContainer) solidEntry(name string) ([]byte, error) {
 				c.closeSeq()
 				return nil, err
 			}
-			if strings.TrimPrefix(path.Clean(h.Name), "/") != name {
-				continue
-			}
 			limit := c.lim.MaxEntryBytes
 			if limit <= 0 {
 				limit = math.MaxInt64 - 1
 			}
 			if h.UnPackedSize > limit {
-				keepSeq(c) // the decoder stays open for later pages, so it counts toward the cap
+				c.closeSeq()
 				return nil, ErrTooLarge
+			}
+			if strings.TrimPrefix(path.Clean(h.Name), "/") != name {
+				// Bound decompression of skipped solid entries too: Next() would
+				// otherwise decompress an arbitrarily large preceding entry.
+				if !h.IsDir {
+					n, err := io.Copy(io.Discard, io.LimitReader(c.seq, limit+1))
+					if err != nil {
+						c.closeSeq()
+						return nil, err
+					}
+					if n > limit {
+						c.closeSeq()
+						return nil, ErrTooLarge
+					}
+				}
+				continue
 			}
 			b, err := io.ReadAll(io.LimitReader(c.seq, limit+1))
 			if err != nil {
 				c.closeSeq()
 				return nil, err
 			}
-			keepSeq(c)
 			if int64(len(b)) > limit {
+				c.closeSeq()
 				return nil, ErrTooLarge
 			}
+			keepSeq(c)
 			return b, nil
 		}
 		c.closeSeq() // the page is behind the reader: start over once

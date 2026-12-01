@@ -36,3 +36,15 @@ export function progressFor(chapter: number, chapters: number, fraction: number)
     locator: JSON.stringify({ chapter, scroll: Math.round(fraction * 1000) / 1000 }),
   };
 }
+
+/** Scroll fraction in [0, 1]; a chapter with no overflow is already at its end. */
+export function scrollFraction(pos: number, span: number): number {
+  return span > 0 ? Math.min(Math.max(Math.abs(pos) / span, 0), 1) : 1;
+}
+
+/** Parses and clamps the stored reader font size (rem), defaulting to 1.1. */
+export function parseFontSize(raw: string | null): number {
+  if (raw === null || raw.trim() === '') return 1.1;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(Math.max(n, 0.8), 2) : 1.1;
+}

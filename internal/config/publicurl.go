@@ -80,24 +80,12 @@ func canonicalOrigin(raw string) (string, error) {
 		return "tauri://localhost", nil
 	}
 	bad := fmt.Errorf("cors_origins entry %q must be an origin such as https://reader.example.com (scheme and host, no path), or tauri://localhost", raw)
-	u, err := url.Parse(s)
-	if err != nil || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
-		(u.Path != "" && u.Path != "/") || u.Host == "" {
+	if s == "" {
 		return "", bad
 	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
+	canon, err := canonicalPublicURL(s)
+	if err != nil {
 		return "", bad
 	}
-	host, port := strings.ToLower(u.Hostname()), u.Port()
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
-		port = ""
-	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	if port != "" {
-		host += ":" + port
-	}
-	return scheme + "://" + host, nil
+	return canon, nil
 }

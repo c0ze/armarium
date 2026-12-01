@@ -54,7 +54,7 @@
           <span class="caps">Read</span>
         {:else if item.progress.status === 'reading'}
           <span class="track"><span style:width="{pct}%"></span></span>
-          <span class="caps">{pct}% · {item.format === 'epub' ? 'chapter' : 'page'} {item.progress.page} of {item.pages}</span>
+          <span class="caps">{pct}% · {item.format === 'epub' ? 'chapter' : 'page'} {Math.max(item.progress.page, 1)} of {item.pages}</span>
         {:else}
           <span class="caps">Unread</span>
         {/if}
@@ -64,7 +64,7 @@
         {#if item.format !== 'pdf' && readable(item.format) && !item.pages}
           <p class="muted broken">This file could not be opened; it can still be downloaded.</p>
         {:else if item.format === 'epub'}
-          <a class="button primary" href="/reader/{item.id}" use:link><Icon name="play" size={14} /> {item.progress.page ? 'Resume' : 'Read'}</a>
+          <a class="button primary" href="/reader/{item.id}" use:link><Icon name="play" size={14} /> {item.progress.status === 'reading' || item.progress.page ? 'Resume' : 'Read'}</a>
         {:else if item.format === 'pdf'}
           <a class="button primary" href={fileUrl(item.id, true)} target="_blank" rel="noopener"><Icon name="play" size={14} /> Open PDF</a>
         {:else if readable(item.format)}

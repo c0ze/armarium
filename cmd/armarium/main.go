@@ -177,11 +177,23 @@ func (a *app) serve(ctx context.Context) error {
 	if a.cfg.PasswordHash == "" {
 		a.log.Warn("no password_hash configured: the web UI cannot log in (tokens still work); run `armarium hash-password`")
 	}
+	schedCtx, stopSched := context.WithCancel(ctx)
+	var schedDone chan struct{}
 	if h := a.cfg.Scan.IntervalH; h > 0 {
-		go a.scheduledScans(ctx, time.Duration(h)*time.Hour)
+		schedDone = make(chan struct{})
+		go func() {
+			defer close(schedDone)
+			a.scheduledScans(schedCtx, time.Duration(h)*time.Hour)
+		}()
 	}
 	a.log.Info("armarium listening", "version", version, "addr", a.cfg.Listen, "libraries", len(a.cfg.Libraries))
-	return srv.Serve(ctx)
+	err := srv.Serve(ctx)
+	stopSched()
+	if schedDone != nil {
+		<-schedDone
+	}
+	a.scanner.Close()
+	return err
 }
 
 // scheduledScans is off by default: scans cost NAS I/O, so they are opt-in.
@@ -193,7 +205,7 @@ func (a *app) scheduledScans(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := a.scanner.Run(ctx, ""); err != nil && !errors.Is(err, scan.ErrRunning) {
+			if err := a.scanner.Start(ctx, ""); err != nil && !errors.Is(err, scan.ErrRunning) && !errors.Is(err, context.Canceled) {
 				a.log.Error("scheduled scan", "err", err)
 			}
 		}

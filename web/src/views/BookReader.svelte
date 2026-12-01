@@ -3,7 +3,14 @@
   import { api, chapterUrl, type Item, type TocEntry } from '../lib/api';
   import { link } from '../lib/router.svelte';
   import Icon from './Icon.svelte';
-  import { chapterFromPath, parseLocator, progressFor } from '../lib/reading';
+  import { chapterFromPath, parseFontSize, parseLocator, progressFor, scrollFraction } from '../lib/reading';
+
+  const readStorage = (key: string): string | null => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const writeStorage = (key: string, value: string) => {
+    try { localStorage.setItem(key, value); } catch { /* blocked storage */ }
+  };
 
   let { id }: { id: number } = $props();
   let item = $state<Item | null>(null);
@@ -15,16 +22,24 @@
   let showToc = $state(false);
   let error = $state('');
   let frame = $state<HTMLIFrameElement>();
-  let fontSize = $state(Number(localStorage.getItem('armarium.fontSize') ?? 1.1));
+  let frameSrc = $state('');
+  let fontSize = $state(parseFontSize(readStorage('armarium.fontSize')));
   // Dark (the app's ground) unless the reader chose paper.
-  let dark = $state(localStorage.getItem('armarium.dark') !== '0');
+  let dark = $state(readStorage('armarium.dark') !== '0');
   let restoreScroll = 0;
+  let pendingFragment = '';
+  let loaded = false;
+  let saving = false;
+  let changeSeq = 0;
+  let savedSeq = 0;
   let saveTimer: ReturnType<typeof setTimeout>;
   let fraction = 0;
 
   $effect(() => {
+    let stale = false;
     Promise.all([api.item(id), api.toc(id)])
       .then(([d, t]) => {
+        if (stale) return;
         item = d.item;
         toc = t.toc;
         chapters = t.chapters;
@@ -32,11 +47,15 @@
         const loc = parseLocator(d.item.progress.locator);
         chapter = Math.min(loc?.chapter ?? Math.max(d.item.progress.page - 1, 0), Math.max(chapters - 1, 0));
         restoreScroll = loc?.scroll ?? 0;
+        loaded = false;
+        changeSeq = d.item.progress.status === 'unread' ? 1 : 0;
+        savedSeq = 0;
+        frameSrc = chapters ? chapterUrl(id, chapter) : '';
       })
-      .catch((e) => (error = e.message));
+      .catch((e) => { if (!stale) error = e.message; });
+    return () => { stale = true; };
   });
 
-  const src = $derived(item ? chapterUrl(id, chapter) : '');
   // Some TOCs title chapters with a lone "." or "*"; those say nothing.
   const title = $derived.by(() => { const name = toc.findLast((e) => e.chapter <= chapter)?.title ?? ''; return /[\p{L}\p{N}]/u.test(name) ? name : ''; });
 
@@ -46,8 +65,18 @@
     const win = frame?.contentWindow;
     const doc = frame?.contentDocument;
     if (!win || !doc) return;
+    // Error responses (422/503 JSON) also fire onload; never save progress for them.
+    if (doc.contentType !== 'text/html' || !doc.querySelector('link[href="/read/base.css"]')) {
+      loaded = false;
+      error = 'Could not load this chapter.';
+      return;
+    }
+    error = '';
     const landed = chapterFromPath(win.location.pathname, id);
-    if (landed !== null && landed !== chapter) chapter = landed; // followed an in-book link
+    if (landed !== null && landed !== chapter) {
+      chapter = landed; // followed an in-book link (keep frameSrc untouched so fragments survive)
+      changeSeq++;
+    }
     applyTheme();
     // Vertical text (tategaki) flows right to left, so the chapter scrolls
     // sideways: scrollX runs from 0 to minus the overflow.
@@ -55,19 +84,35 @@
     doc.documentElement.classList.toggle('vertical', vertical);
     const root = doc.documentElement;
     const span = () => (vertical ? root.scrollWidth - win.innerWidth : root.scrollHeight - win.innerHeight);
-    if (restoreScroll) {
+    let restored = false;
+    if (pendingFragment) {
+      doc.getElementById(pendingFragment)?.scrollIntoView();
+      pendingFragment = '';
+      restoreScroll = 0;
+    } else if (restoreScroll) {
       if (vertical) win.scrollTo(-restoreScroll * span(), 0);
       else win.scrollTo(0, restoreScroll * span());
       restoreScroll = 0;
+      restored = true;
     }
+    const readPos = () => (vertical ? win.scrollX : win.scrollY);
+    const restoredPos = readPos();
+    const currentFraction = () => scrollFraction(readPos(), span());
+    fraction = currentFraction();
+    loaded = true;
+    // scrollTo() queues an async scroll event; ignore it so reopening a book
+    // at its restored position doesn't advance updated_at.
+    let ignoreRestoreScroll = restored;
+    if (restored) requestAnimationFrame(() => { ignoreRestoreScroll = false; });
     win.addEventListener('scroll', () => {
-      const max = span();
-      fraction = max > 0 ? Math.min(Math.abs(vertical ? win.scrollX : win.scrollY) / max, 1) : 1;
+      if (ignoreRestoreScroll && Math.abs(readPos() - restoredPos) < 1) return;
+      ignoreRestoreScroll = false;
+      fraction = currentFraction();
+      changeSeq++;
       scheduleSave();
     }, { passive: true });
     doc.addEventListener('keydown', onKey);
-    fraction = 0;
-    scheduleSave();
+    if (changeSeq > savedSeq) scheduleSave();
   }
 
   function applyTheme() {
@@ -75,8 +120,8 @@
     if (!root) return;
     root.classList.toggle('dark', dark);
     root.style.setProperty('--armarium-font-size', `${fontSize}rem`);
-    localStorage.setItem('armarium.fontSize', String(fontSize));
-    localStorage.setItem('armarium.dark', dark ? '1' : '0');
+    writeStorage('armarium.fontSize', String(fontSize));
+    writeStorage('armarium.dark', dark ? '1' : '0');
   }
 
   function scheduleSave() {
@@ -85,14 +130,36 @@
   }
 
   function save() {
-    if (!item || !chapters) return;
-    api.progress(id, progressFor(chapter, chapters, fraction)).catch(() => {});
+    if (saving || !item || !chapters || !loaded || changeSeq === savedSeq) return;
+    saving = true;
+    const seq = changeSeq;
+    api.progress(id, progressFor(chapter, chapters, fraction))
+      .then(() => {
+        if (seq > savedSeq) savedSeq = seq;
+        saving = false;
+        if (changeSeq > savedSeq && loaded) save();
+      })
+      .catch(() => { saving = false; });
   }
 
-  function go(n: number) {
+  function go(n: number, fragment = '') {
     if (n < 0 || n >= chapters) return;
+    if (n === chapter) {
+      if (fragment) frame?.contentDocument?.getElementById(fragment)?.scrollIntoView();
+      showToc = false;
+      return;
+    }
+    clearTimeout(saveTimer);
     save();
+    loaded = false;
+    fraction = 0;
+    restoreScroll = 0;
+    pendingFragment = fragment;
+    changeSeq++;
     chapter = n;
+    const target = chapterUrl(id, n);
+    if (frameSrc === target && frame) frame.src = target;
+    frameSrc = target;
     showToc = false;
   }
 
@@ -123,12 +190,12 @@
     {#if showToc}
       <nav class="toc" aria-label="Contents">
         {#each toc as t, i (i)}
-          <button class="entry" class:current={t.chapter === chapter} data-depth={Math.min(t.depth, 3)} onclick={() => go(t.chapter)}>{t.title}</button>
+          <button class="entry" class:current={t.chapter === chapter} data-depth={Math.min(t.depth, 3)} onclick={() => go(t.chapter, t.fragment ?? '')}>{t.title}</button>
         {/each}
       </nav>
     {/if}
-    {#if src}
-      <iframe bind:this={frame} {src} title="Chapter" sandbox="allow-same-origin" onload={onLoad}></iframe>
+    {#if frameSrc}
+      <iframe bind:this={frame} src={frameSrc} title="Chapter" sandbox="allow-same-origin" onload={onLoad}></iframe>
     {/if}
   </div>
   <footer dir={rtl ? 'rtl' : 'ltr'}>

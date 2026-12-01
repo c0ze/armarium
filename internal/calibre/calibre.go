@@ -31,10 +31,15 @@ type Book struct {
 	Files       []File
 }
 
+// sqliteURI escapes characters special to SQLite file: URIs (?, #, %).
+func sqliteURI(p string) string {
+	return strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(p)
+}
+
 // Read loads every book. The database is opened read-only (Calibre or
 // Calibre-Web may have it open) and closed before returning.
 func Read(ctx context.Context, root string) ([]Book, error) {
-	db, err := sql.Open("sqlite", "file:"+path.Join(root, "metadata.db")+"?mode=ro&_pragma=busy_timeout(10000)")
+	db, err := sql.Open("sqlite", "file:"+sqliteURI(path.Join(root, "metadata.db"))+"?mode=ro&_pragma=busy_timeout(10000)")
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +85,13 @@ func Read(ctx context.Context, root string) ([]Book, error) {
 		link("SELECT book, lower(format) || char(0) || name FROM data",
 			func(b *Book, v string) {
 				format, name, _ := strings.Cut(v, "\x00")
-				b.Files = append(b.Files, File{Format: format, Path: path.Join(b.Dir, name+"."+format)})
+				if format == "" || name == "" || strings.ContainsAny(name, `/\`) || strings.ContainsAny(format, `/\`) {
+					return
+				}
+				p := path.Join(b.Dir, name+"."+format)
+				if safeRel(p) {
+					b.Files = append(b.Files, File{Format: format, Path: p})
+				}
 			}),
 	}
 	for _, err := range steps {

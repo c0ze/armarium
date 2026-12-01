@@ -14,6 +14,7 @@ type Cache[T io.Closer] struct {
 	max   int
 	order *list.List // front = most recent; values are *cacheEntry[T]
 	byKey map[int64]*list.Element
+	gen   map[int64]uint64 // bumped on Forget so an in-flight open cannot re-insert stale data
 }
 
 type cacheEntry[T io.Closer] struct {
@@ -24,7 +25,7 @@ type cacheEntry[T io.Closer] struct {
 }
 
 func NewCache[T io.Closer](max int) *Cache[T] {
-	return &Cache[T]{max: max, order: list.New(), byKey: map[int64]*list.Element{}}
+	return &Cache[T]{max: max, order: list.New(), byKey: map[int64]*list.Element{}, gen: map[int64]uint64{}}
 }
 
 // Get returns the container for key, opening it on a miss. Call release when done.
@@ -37,6 +38,7 @@ func (c *Cache[T]) Get(key int64, open func() (T, error)) (T, func(), error) {
 		c.mu.Unlock()
 		return e.c, c.releaser(e), nil
 	}
+	gen := c.gen[key]
 	c.mu.Unlock()
 
 	// Open outside the lock; a racing open of the same key just loses and closes.
@@ -47,6 +49,12 @@ func (c *Cache[T]) Get(key int64, open func() (T, error)) (T, func(), error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.gen[key] != gen {
+		// Forget ran while open() was in flight: hand this caller its handle
+		// without caching it, and close once the caller finishes.
+		var once sync.Once
+		return ct, func() { once.Do(func() { ct.Close() }) }, nil
+	}
 	if el, ok := c.byKey[key]; ok {
 		ct.Close()
 		e := el.Value.(*cacheEntry[T])
@@ -66,6 +74,7 @@ func (c *Cache[T]) Get(key int64, open func() (T, error)) (T, func(), error) {
 func (c *Cache[T]) Forget(key int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen[key]++
 	if el, ok := c.byKey[key]; ok {
 		c.evict(el)
 	}

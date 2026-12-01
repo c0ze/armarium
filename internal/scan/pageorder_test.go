@@ -216,3 +216,22 @@ func TestRemapStagesCorrectionsClearOfExistingPages(t *testing.T) {
 		t.Fatal("old page 2 (chapter1/02) belongs on page 3; the out-of-range row stays where it was")
 	}
 }
+
+func TestRemapPageOrderRefusesSymlinkOutsideRoot(t *testing.T) {
+	sc, st, ids, root := scanned(t, map[string][]tu.Entry{"S/nested.cbz": nested()})
+	ctx := context.Background()
+	id := ids["S/nested.cbz"]
+	st.SaveProgress(ctx, id, 3, store.ProgressUpdate{Page: 2})
+	beforeTheUpgrade(t, st, id)
+	outside := tu.WriteZip(t, t.TempDir(), "escape.cbz", nested()...)
+	os.Remove(filepath.Join(root, "S/nested.cbz"))
+	if err := os.Symlink(outside, filepath.Join(root, "S/nested.cbz")); err != nil {
+		t.Fatal(err)
+	}
+	if err := sc.RemapPageOrder(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if p := pageOf(t, st, id); p.Page != 2 {
+		t.Fatalf("symlink outside library root was followed: page %d", p.Page)
+	}
+}

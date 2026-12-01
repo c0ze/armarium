@@ -2,6 +2,7 @@ package formats
 
 import (
 	"bytes"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -53,8 +54,8 @@ func (e *EPUB) target(docPath, href string) (int, string, bool) {
 	}
 	ch, ok := e.SpineIndexOf(idx)
 	frag := ""
-	if i := strings.IndexByte(href, '#'); i >= 0 {
-		frag = href[i+1:]
+	if u, err := url.Parse(strings.TrimSpace(href)); err == nil {
+		frag = u.Fragment
 	}
 	return ch, frag, ok
 }

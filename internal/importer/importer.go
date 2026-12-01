@@ -23,7 +23,8 @@ type Result struct {
 }
 
 func openRO(p string) (*sql.DB, error) {
-	return sql.Open("sqlite", "file:"+p+"?mode=ro&_pragma=busy_timeout(5000)")
+	escaped := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(p)
+	return sql.Open("sqlite", "file:"+escaped+"?mode=ro&_pragma=busy_timeout(5000)")
 }
 
 // Skrivist imports reader_index.db. Its paths ("oreilly_downloads/X.epub") are

@@ -116,3 +116,45 @@ func TestEPUBGuessesUndeclaredCoverAndRTL(t *testing.T) {
 		t.Fatalf("unlisted image not indexed: %d %v", i, ok)
 	}
 }
+
+func TestEPUBSkipsSVGCoverAndLeadingSlashOPF(t *testing.T) {
+	p := tu.WriteZip(t, t.TempDir(), "svgcover.epub",
+		tu.Entry{Name: "META-INF/container.xml", Data: []byte(`<?xml version="1.0"?><container><rootfiles><rootfile full-path="/OEBPS/content.opf"/></rootfiles></container>`)},
+		tu.Entry{Name: "OEBPS/content.opf", Data: []byte(`<?xml version="1.0"?><package><metadata><title>SVG</title><meta name="cover" content="svgc"/></metadata><manifest>` +
+			`<item id="svgc" href="cover.svg" media-type="image/svg+xml"/>` +
+			`<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`)},
+		tu.Entry{Name: "OEBPS/cover.svg", Data: []byte(`<svg/>`)},
+		tu.Entry{Name: "OEBPS/c.xhtml", Data: []byte(`<p>ok</p>`)},
+	)
+	e, err := OpenEPUB(p, lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if e.Cover != -1 {
+		t.Fatalf("svg must not be selected as raster cover: got %d", e.Cover)
+	}
+	if e.Title != "SVG" || len(e.Spine) != 1 {
+		t.Fatalf("leading slash OPF failed: %q %v", e.Title, e.Spine)
+	}
+}
+
+func TestEPUBTOCDecodesPercentEncodedFragment(t *testing.T) {
+	p := tu.WriteZip(t, t.TempDir(), "frag.epub",
+		tu.Entry{Name: "META-INF/container.xml", Data: []byte(`<?xml version="1.0"?><container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>`)},
+		tu.Entry{Name: "content.opf", Data: []byte(`<?xml version="1.0"?><package><metadata><title>Frag</title></metadata><manifest>` +
+			`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` +
+			`<item id="c" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`)},
+		tu.Entry{Name: "nav.xhtml", Data: []byte(`<html><body><nav epub:type="toc"><ol><li><a href="ch1.xhtml#b%C3%B6l%C3%BCm%201">Section</a></li></ol></nav></body></html>`)},
+		tu.Entry{Name: "ch1.xhtml", Data: []byte(`<p id="bölüm 1">ok</p>`)},
+	)
+	e, err := OpenEPUB(p, lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	toc := e.TOC()
+	if len(toc) != 1 || toc[0].Fragment != "bölüm 1" {
+		t.Fatalf("toc fragment not decoded: %+v", toc)
+	}
+}

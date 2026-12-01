@@ -112,11 +112,47 @@ func TestStylesheetsAreCollected(t *testing.T) {
 }
 
 func TestCSSRewritesURLs(t *testing.T) {
-	css := CSS([]byte(`.a{background:url(img/a.png)} .b{background:url("https://evil.example/t.png")} @import "https://evil.example/x.css"; .c{x:url('img/a.png')}`),
+	css := CSS([]byte(`.a{background:url(img/a.png)} .b{background:url("https://evil.example/t.png")} `+
+		`@import "https://evil.example/x.css"; @import/*c*/"https://evil.example/y.css"; `+
+		`@import url("https://evil.example/z.css"); `+
+		`.d{background:url("https://evil.example/a\"b")} .e{background:url("https://evil.example/c" /* c */)} `+
+		`.f{content:"/* keep */"} .c{x:url('img/a.png')}`),
 		resolver().Resource)
 	s := string(css)
-	if strings.Contains(s, "evil.example") || strings.Count(s, "/read/1/res/3") != 2 {
+	if strings.Contains(s, "evil.example") || strings.Contains(s, "@import") || strings.Count(s, "/read/1/res/3") != 2 || !strings.Contains(s, `"/* keep */"`) {
 		t.Fatalf("got %s", s)
+	}
+}
+
+func TestDroppedElementBoundaryHandling(t *testing.T) {
+	// Unclosed tags inside a dropped element must not swallow the rest of the chapter.
+	out := clean(t, `<svg><g><desc><p>meta</svg><p>chapter text</p>`)
+	if !strings.Contains(out, `<p>chapter text</p>`) || strings.Contains(out, "meta") {
+		t.Fatalf("unclosed tag inside svg: got %q", out)
+	}
+	// Unmatched end tags inside a dropped element must not leak content out of it.
+	out = clean(t, `<template></p><p>leaked</p><link rel="stylesheet" href="style.css"/></template><p>after</p>`)
+	if strings.Contains(out, "leaked") || !strings.Contains(out, `<p>after</p>`) {
+		t.Fatalf("unmatched end tag inside template: got %q", out)
+	}
+	if p := Chapter([]byte(`<template><link rel="stylesheet" href="style.css"/></template>`), resolver()); len(p.Sheets) != 0 {
+		t.Fatalf("stylesheet leaked out of template: %v", p.Sheets)
+	}
+	// <image> extraction applies only inside <svg>, not other dropped elements.
+	out = clean(t, `<form><image href="img/a.png"/></form><p>ok</p>`)
+	if strings.Contains(out, "<img") || !strings.Contains(out, "<p>ok</p>") {
+		t.Fatalf("image leaked out of form: got %q", out)
+	}
+	// Nested dropped elements of the same tag close properly.
+	out = clean(t, `<svg><svg><desc>inner</svg><image href="img/a.png"/></svg><p>done</p>`)
+	if strings.Contains(out, "inner") || !strings.Contains(out, `<img src="/read/1/res/3" alt="">`) || !strings.Contains(out, `<p>done</p>`) {
+		t.Fatalf("nested svg: got %q", out)
+	}
+	// Bare HTML void elements in dropped (<input>, <embed>, <frame>) must not swallow following content.
+	for _, in := range []string{`<input name="a"><p>after</p>`, `<embed src="x"><p>after</p>`, `<frame src="x"><p>after</p>`} {
+		if out := clean(t, in); !strings.Contains(out, `<p>after</p>`) {
+			t.Errorf("void dropped element %q swallowed content: %q", in, out)
+		}
 	}
 }
 

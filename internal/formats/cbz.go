@@ -38,6 +38,9 @@ func newZipReader(f *os.File, lim Limits) (*zip.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkZipLimits(f, st.Size(), lim); err != nil {
+		return nil, err
+	}
 	zr, err := zip.NewReader(f, st.Size())
 	if err != nil {
 		return nil, err

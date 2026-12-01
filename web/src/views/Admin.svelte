@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { api, type Library, type ScanStatus, type Token } from '../lib/api';
+  import { api, ApiError, type Library, type ScanStatus, type Token } from '../lib/api';
   import Icon from './Icon.svelte';
   import PairPhone from './PairPhone.svelte';
 
@@ -29,8 +29,16 @@
   function startPolling() {
     if (poll) return;
     poll = setInterval(async () => {
-      status = await api.scanStatus();
-      if (!status.running) { clearInterval(poll); poll = undefined; }
+      try {
+        status = await api.scanStatus();
+        if (!status.running) { clearInterval(poll); poll = undefined; }
+      } catch (e) {
+        error = (e as Error).message;
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          clearInterval(poll);
+          poll = undefined;
+        }
+      }
     }, 1500);
   }
 
@@ -68,7 +76,11 @@
     } catch (e) {
       error = (e as Error).message;
     } finally {
-      tokens = await api.tokens();
+      try {
+        tokens = await api.tokens();
+      } catch (e) {
+        if (!error) error = (e as Error).message;
+      }
     }
   }
 
