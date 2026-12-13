@@ -316,7 +316,22 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, it store.Item
 	}
 	h := w.Header()
 	h.Set("Content-Type", formats.MediaTypeOf(it.Format))
-	h.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": path.Base(it.Path)}))
+	h.Set("Content-Disposition", contentDisposition(disp, path.Base(it.Path)))
 	h.Set("Cache-Control", "private, max-age=3600")
 	http.ServeContent(w, r, "", time.Unix(it.MTime, 0), f)
+}
+
+// contentDisposition formats a Content-Disposition header and guarantees disp
+// is never dropped when a file name contains control characters.
+func contentDisposition(disp, name string) string {
+	clean := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name)
+	if v := mime.FormatMediaType(disp, map[string]string{"filename": clean}); v != "" {
+		return v
+	}
+	return disp
 }

@@ -63,6 +63,17 @@
     if (!lang) lang = 'en';
     // Keep <html lang="en"> until script.js renders the fetched locale so English doesn't flash in CJK/Cyrillic sizing.
     window.__armariumLang = lang;
+    if (lang !== 'en') {
+      // Hide the English text until script.js has rendered the locale (styles.css: .i18n-pending),
+      // fetch the locale now rather than after the page has parsed, and never stay hidden for long.
+      root.classList.add('i18n-pending');
+      try {
+        window.__armariumLocale = fetch('locales/' + lang + '.json')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      } catch (e) {}
+      setTimeout(function () { root.classList.remove('i18n-pending'); }, 2500);
+    }
     if (explicitLang) {
       try { localStorage.setItem('skrivist-lang', explicitLang); } catch (e) {}
     }

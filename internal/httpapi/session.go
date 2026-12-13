@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -186,14 +185,16 @@ func (s *Server) postScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	if s.Scanner.Status().Running {
-		writeError(w, http.StatusConflict, scan.ErrRunning.Error())
+	if err := s.Scanner.Start(s.bgCtx, body.Library); err != nil {
+		switch {
+		case errors.Is(err, scan.ErrRunning):
+			writeError(w, http.StatusConflict, scan.ErrRunning.Error())
+		case errors.Is(err, scan.ErrUnknownLibrary):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			s.fail(w, r, err)
+		}
 		return
 	}
-	go func() {
-		if err := s.Scanner.Run(context.Background(), body.Library); err != nil && !errors.Is(err, scan.ErrRunning) {
-			s.Log.Error("scan", "err", err)
-		}
-	}()
 	writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
 }

@@ -38,10 +38,15 @@ kind = "comics"
 
 func TestLoadRejectsBadConfig(t *testing.T) {
 	cases := map[string]string{
-		"bad kind":    "[[library]]\nname='a'\nroot='/x'\nkind='movies'\n",
-		"dup name":    "[[library]]\nname='a'\nroot='/x'\nkind='books'\n[[library]]\nname='a'\nroot='/y'\nkind='books'\n",
-		"bad origin":  "cors_origins=['reader.example']\n",
-		"empty hosts": "allowed_hosts=[]\n",
+		"bad kind":       "[[library]]\nname='a'\nroot='/x'\nkind='movies'\n",
+		"dup name":       "[[library]]\nname='a'\nroot='/x'\nkind='books'\n[[library]]\nname='a'\nroot='/y'\nkind='books'\n",
+		"bad origin":     "cors_origins=['reader.example']\n",
+		"empty hosts":    "allowed_hosts=[]\n",
+		"blank host":     "allowed_hosts=[' ']\n",
+		"zero entry lim": "[limits]\nmax_entry_bytes = 0\n",
+		"neg pixel lim":  "[limits]\nmax_image_pixels = -1\n",
+		"zero entries":   "[limits]\nmax_entries = 0\n",
+		"bad panelflow":  "panelflow_url = 'https://'\n",
 	}
 	for name, body := range cases {
 		p := filepath.Join(t.TempDir(), "f.toml")
@@ -213,7 +218,7 @@ func TestCORSOriginsAreCanonical(t *testing.T) {
 	if !slices.Equal(c.CORSOrigins, want) {
 		t.Fatalf("got %v, want %v", c.CORSOrigins, want)
 	}
-	for _, bad := range []string{"https://books.reader.example/app", "https://x.example?y", "https://u@x.example", "https://x.example#f"} {
+	for _, bad := range []string{"https://books.reader.example/app", "https://x.example?y", "https://u@x.example", "https://x.example#f", "https://:443", "https://x.example:99999"} {
 		os.WriteFile(p, []byte(`cors_origins = ["`+bad+`"]`), 0o600)
 		if _, err := Load(p); err == nil {
 			t.Errorf("%q must be rejected: a browser Origin never has a path, query, fragment or user", bad)

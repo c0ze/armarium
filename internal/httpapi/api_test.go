@@ -162,6 +162,21 @@ func TestUIFallbackWithoutBuild(t *testing.T) {
 	if w := e.do(req{path: "/api/nope", token: e.token}); w.Code != 404 || !strings.Contains(w.Body.String(), "error") {
 		t.Fatalf("unknown api path: %d", w.Code)
 	}
+	if w := e.do(req{path: "/kosync/nope", token: e.token}); w.Code != 404 || !strings.Contains(w.Body.String(), "error") {
+		t.Fatalf("unknown kosync path: %d", w.Code)
+	}
+}
+
+func TestPostScanRejectsUnknownLibraryAndControlCharDisposition(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	if w := e.do(req{method: "POST", path: "/api/scan", body: `{"library":"Nope"}`, cookie: true, origin: "https://armarium.test"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("unknown library scan: %d %s", w.Code, w.Body)
+	}
+	got := contentDisposition("attachment", "bad\r\nname.epub")
+	if !strings.HasPrefix(got, "attachment") || strings.ContainsAny(got, "\r\n") {
+		t.Fatalf("bad content-disposition: %q", got)
+	}
 }
 
 func TestPageNamesAndNumbering(t *testing.T) {

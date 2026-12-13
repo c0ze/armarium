@@ -47,9 +47,14 @@ type Scanner struct {
 
 	mu     sync.Mutex
 	status Status
+	closed bool
+	wg     sync.WaitGroup
 }
 
-var ErrRunning = errors.New("a scan is already running")
+var (
+	ErrRunning        = errors.New("a scan is already running")
+	ErrUnknownLibrary = errors.New("unknown library")
+)
 
 func (s *Scanner) Status() Status {
 	s.mu.Lock()
@@ -57,40 +62,108 @@ func (s *Scanner) Status() Status {
 	return s.status
 }
 
-// Run scans every library, or only the one named. It refuses to run twice at once.
-func (s *Scanner) Run(ctx context.Context, only string) error {
+// Close refuses any new scans started by Start and blocks until every running
+// scan started by Start has finished.
+func (s *Scanner) Close() {
 	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.wg.Wait()
+}
+
+// claim atomically reserves the scanner (and tracks it in wg when async), then
+// validates only against the database, rolling back if validation fails.
+func (s *Scanner) claim(ctx context.Context, only string, async bool) ([]store.Library, error) {
+	s.mu.Lock()
+	if async && s.closed {
+		s.mu.Unlock()
+		return nil, context.Canceled
+	}
 	if s.status.Running {
 		s.mu.Unlock()
-		return ErrRunning
+		return nil, ErrRunning
 	}
+	prev := s.status
 	s.status = Status{Running: true, StartedAt: time.Now().Unix()}
+	if async {
+		s.wg.Add(1)
+	}
 	s.mu.Unlock()
 
-	var firstErr error
+	rollback := func() {
+		s.mu.Lock()
+		s.status = prev
+		s.mu.Unlock()
+		if async {
+			s.wg.Done()
+		}
+	}
 	libs, err := s.Store.Libraries(ctx)
-	if err == nil {
+	if err != nil {
+		rollback()
+		return nil, err
+	}
+	if only != "" {
+		found := false
 		for _, lib := range libs {
-			if only != "" && lib.Name != only {
-				continue
-			}
-			if err := s.library(ctx, lib); err != nil {
-				s.Log.Error("scan failed", "library", lib.Name, "err", err)
-				s.bump(func(st *Status) { st.Errors++; st.LastError = err.Error() })
-				firstErr = cmpOr(firstErr, err)
+			if lib.Name == only {
+				found = true
+				break
 			}
 		}
-		if _, err := s.Store.Prune(ctx, missingKeep); err != nil {
+		if !found {
+			rollback()
+			return nil, fmt.Errorf("%w: %s", ErrUnknownLibrary, only)
+		}
+	}
+	return libs, nil
+}
+
+// Run scans every library, or only the one named. It refuses to run twice at once.
+func (s *Scanner) Run(ctx context.Context, only string) error {
+	libs, err := s.claim(ctx, only, false)
+	if err != nil {
+		return err
+	}
+	return s.runClaimed(ctx, libs, only)
+}
+
+// Start validates only, claims the scan atomically, and runs it in a goroutine
+// tracked by Close. Cancelling ctx stops the scan cleanly.
+func (s *Scanner) Start(ctx context.Context, only string) error {
+	libs, err := s.claim(ctx, only, true)
+	if err != nil {
+		return err
+	}
+	go func() {
+		defer s.wg.Done()
+		if err := s.runClaimed(ctx, libs, only); err != nil && !errors.Is(err, context.Canceled) {
+			s.Log.Error("scan", "err", err)
+		}
+	}()
+	return nil
+}
+
+func (s *Scanner) runClaimed(ctx context.Context, libs []store.Library, only string) error {
+	var firstErr error
+	for _, lib := range libs {
+		if only != "" && lib.Name != only {
+			continue
+		}
+		if err := s.library(ctx, lib); err != nil {
+			s.Log.Error("scan failed", "library", lib.Name, "err", err)
+			s.bump(func(st *Status) { st.Errors++; st.LastError = err.Error() })
 			firstErr = cmpOr(firstErr, err)
 		}
-		// A comic found again (or readable again) still has its pages in the
-		// numbering before v0.5.0: renumber them before it is read.
-		if err := s.RemapPageOrder(ctx); err != nil {
-			s.Log.Error("page order remap failed", "err", err)
-			firstErr = cmpOr(firstErr, err)
-		}
-	} else {
-		firstErr = err
+	}
+	if _, err := s.Store.Prune(ctx, missingKeep); err != nil {
+		firstErr = cmpOr(firstErr, err)
+	}
+	// A comic found again (or readable again) still has its pages in the
+	// numbering before v0.5.0: renumber them before it is read.
+	if err := s.RemapPageOrder(ctx); err != nil {
+		s.Log.Error("page order remap failed", "err", err)
+		firstErr = cmpOr(firstErr, err)
 	}
 	s.bump(func(st *Status) { st.Running = false; st.FinishedAt = time.Now().Unix() })
 	st := s.Status()

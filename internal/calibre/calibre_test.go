@@ -50,4 +50,17 @@ func TestReadRefusesEscapingPathsAndNonCalibreFolders(t *testing.T) {
 	if _, err := Read(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("a folder without metadata.db must be an error")
 	}
+	// Crafted data.name attempting traversal must be dropped.
+	root2 := t.TempDir()
+	tu.WriteCalibre(t, root2, tu.CalibreBook{Title: "Sneaky", Author: "X", Files: map[string][]byte{"EPUB": []byte("e")}})
+	db2, _ := sql.Open("sqlite", filepath.Join(root2, "metadata.db"))
+	db2.Exec(`UPDATE data SET name = '../../../../etc/passwd'`)
+	db2.Close()
+	books2, err := Read(context.Background(), root2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(books2) != 1 || len(books2[0].Files) != 0 {
+		t.Fatalf("escaping data.name kept: %+v", books2)
+	}
 }

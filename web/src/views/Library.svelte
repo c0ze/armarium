@@ -29,26 +29,50 @@
   );
 
   $effect(() => {
-    api.facets(library || undefined).then((f) => { sources = f.sources; tags = f.tags; }).catch(() => {});
+    let stale = false;
+    api.facets(library || undefined).then((f) => {
+      if (stale) return;
+      sources = f.sources;
+      tags = f.tags;
+    }).catch(() => {});
+    return () => { stale = true; };
   });
 
+  let reqId = 0;
+
   $effect(() => {
+    const id = ++reqId;
     const filters = { library, q, status, source, tag, sort };
     loading = true;
     error = '';
     const load = bySeries
-      ? api.series(library).then((p) => { series = p.items; total = p.total; items = []; })
-      : api.items({ ...filters, limit: PAGE }).then((p) => { items = p.items; total = p.total; series = []; });
-    load.catch((e) => (error = e.message)).finally(() => (loading = false));
+      ? api.series(library).then((p) => { if (id === reqId) { series = p.items; total = p.total; items = []; } })
+      : api.items({ ...filters, limit: PAGE }).then((p) => { if (id === reqId) { items = p.items; total = p.total; series = []; } });
+    load.catch((e) => { if (id === reqId) error = e.message; }).finally(() => { if (id === reqId) loading = false; });
+    return () => { reqId++; };
   });
 
   async function more() {
+    if (loading) return;
+    const id = reqId;
     loading = true;
+    error = '';
     try {
-      const p = await api.items({ library, q, status, source, tag, sort, offset: items.length, limit: PAGE });
-      items = [...items, ...p.items];
+      if (bySeries) {
+        const p = await api.series(library, '', series.length);
+        if (id !== reqId) return;
+        series = [...series, ...p.items];
+        total = p.total;
+      } else {
+        const p = await api.items({ library, q, status, source, tag, sort, offset: items.length, limit: PAGE });
+        if (id !== reqId) return;
+        items = [...items, ...p.items];
+        total = p.total;
+      }
+    } catch (e) {
+      if (id === reqId) error = (e as Error).message;
     } finally {
-      loading = false;
+      if (id === reqId) loading = false;
     }
   }
 
@@ -98,8 +122,8 @@
   {#each items as it (it.id)}<Card item={it} />{/each}
 </div>
 
-{#if !bySeries && items.length < total}
-  <div class="more"><button onclick={more} disabled={loading}>Load {Math.min(PAGE, total - items.length)} more</button></div>
+{#if (bySeries ? series.length : items.length) < total}
+  <div class="more"><button onclick={more} disabled={loading}>Load {Math.min(bySeries ? 200 : PAGE, total - (bySeries ? series.length : items.length))} more</button></div>
 {/if}
 {#if !loading && !error && total === 0}
   <p class="empty muted">Nothing here. {#if !libraries.length}Add a library to <code>armarium.toml</code> and scan it from Admin.{/if}</p>

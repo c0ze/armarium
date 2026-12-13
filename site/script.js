@@ -175,12 +175,18 @@
     root.lang = lang;
     currentLang = lang;
     syncFamilyLinks();
+    root.classList.remove('i18n-pending');
   }
 
   async function loadLocale(lang) {
     if (localeCache[lang]) return localeCache[lang];
     const entry = LOCALES[lang];
     if (!entry || !entry.file) return enStrings;
+    const early = lang === window.__armariumLang ? await window.__armariumLocale : null;
+    if (early) {
+      localeCache[lang] = early;
+      return early;
+    }
     const response = await fetch(entry.file);
     if (!response.ok) throw new Error(`Failed to load ${entry.file}`);
     const data = await response.json();

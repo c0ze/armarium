@@ -37,7 +37,7 @@ var allowed = set("a", "abbr", "address", "article", "aside", "b", "bdi", "bdo",
 // raw-text mode on those and swallows the rest of the document, so expand them.
 var selfClosingRaw = regexp.MustCompile(`(?i)<(title|script|style|textarea|xmp|iframe|noembed|noframes|noscript|plaintext)(\s[^>]*?)?\s*/>`)
 
-var void = set("br", "col", "hr", "img", "wbr")
+var void = set("area", "base", "br", "col", "embed", "frame", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
 
 var globalAttrs = set("id", "class", "title", "lang", "dir")
 
@@ -66,7 +66,7 @@ func Chapter(src []byte, o Options) Page {
 	z := xhtml.NewTokenizer(bytes.NewReader(src))
 	var out bytes.Buffer
 	var p Page
-	skip := 0 // depth inside a dropped element
+	skipTag, skipDepth := "", 0 // active dropped element and its nesting depth
 	for {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {
@@ -77,6 +77,15 @@ func Chapter(src []byte, o Options) Page {
 		name := tok.Data
 		switch tt {
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			if skipTag != "" {
+				if skipTag == "svg" && name == "image" { // SVG-wrapped cover pages
+					writeSVGImage(&out, tok, o)
+				}
+				if tt == xhtml.StartTagToken && name == skipTag {
+					skipDepth++
+				}
+				continue
+			}
 			if name == "link" && strings.EqualFold(attr(tok, "rel"), "stylesheet") {
 				if u, ok := o.Resource(attr(tok, "href")); ok {
 					p.Sheets = append(p.Sheets, u)
@@ -85,7 +94,7 @@ func Chapter(src []byte, o Options) Page {
 			}
 			// Vertical Japanese and similar layouts hang off classes on <html> or
 			// <body> (html.vrtl { writing-mode: vertical-rl }), so those survive.
-			if skip == 0 && (name == "html" || name == "body") {
+			if name == "html" || name == "body" {
 				var b bytes.Buffer
 				writeGlobalAttrs(&b, tok, o)
 				if name == "html" {
@@ -97,19 +106,16 @@ func Chapter(src []byte, o Options) Page {
 			}
 			// A book's own <style> carries real formatting (Sigil's p.sgc-1 {bold});
 			// it is raw text, so the next token is its whole content.
-			if skip == 0 && name == "style" && tt == xhtml.StartTagToken {
+			if name == "style" && tt == xhtml.StartTagToken {
 				if z.Next() == xhtml.TextToken {
 					p.Styles = append(p.Styles, safeCSS(z.Text(), o))
-					skip++ // the end tag comes next and pops this
+					skipTag, skipDepth = "style", 1 // the end tag comes next and pops this
 				}
 				continue // an empty <style></style> already consumed its end tag
 			}
-			if skip > 0 || dropped[name] {
-				if skip > 0 && name == "image" { // SVG-wrapped cover pages
-					writeSVGImage(&out, tok, o)
-				}
+			if dropped[name] {
 				if tt == xhtml.StartTagToken && !void[name] {
-					skip++
+					skipTag, skipDepth = name, 1
 				}
 				continue
 			}
@@ -124,9 +130,12 @@ func Chapter(src []byte, o Options) Page {
 				out.WriteString("</" + name + ">")
 			}
 		case xhtml.EndTagToken:
-			if skip > 0 {
-				if !void[name] {
-					skip--
+			if skipTag != "" {
+				if name == skipTag {
+					skipDepth--
+					if skipDepth == 0 {
+						skipTag = ""
+					}
 				}
 				continue
 			}
@@ -134,7 +143,7 @@ func Chapter(src []byte, o Options) Page {
 				out.WriteString("</" + name + ">")
 			}
 		case xhtml.TextToken:
-			if skip == 0 {
+			if skipTag == "" {
 				out.WriteString(html.EscapeString(tok.Data))
 			}
 		}

@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,8 +132,18 @@ func (c *Config) validate() error {
 	if len(c.AllowedHosts) == 0 {
 		return errors.New("allowed_hosts must not be empty")
 	}
-	if c.PanelFlowURL != "" && !strings.HasPrefix(c.PanelFlowURL, "https://") && !strings.HasPrefix(c.PanelFlowURL, "http://") {
-		return fmt.Errorf("panelflow_url %q must be an http(s) URL", c.PanelFlowURL)
+	for i, h := range c.AllowedHosts {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			return errors.New("allowed_hosts must not contain empty entries")
+		}
+		c.AllowedHosts[i] = h
+	}
+	if c.PanelFlowURL != "" {
+		u, err := url.Parse(c.PanelFlowURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
+			return fmt.Errorf("panelflow_url %q must be an http(s) URL", c.PanelFlowURL)
+		}
 	}
 	for _, p := range c.TrustedProxies {
 		if _, err := parseProxy(p); err != nil {
@@ -188,6 +199,9 @@ func (c *Config) validate() error {
 	}
 	if c.Limits.MaxOpenArchives < 1 {
 		c.Limits.MaxOpenArchives = 1
+	}
+	if c.Limits.MaxEntryBytes <= 0 || c.Limits.MaxImagePixels <= 0 || c.Limits.MaxEntries <= 0 {
+		return errors.New("limits max_entry_bytes, max_image_pixels and max_entries must be positive")
 	}
 	return nil
 }

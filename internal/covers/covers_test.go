@@ -55,4 +55,12 @@ func TestDecompressionBombIsRejectedBeforeDecode(t *testing.T) {
 	if _, err := s.Path(2, 1, src([]byte("not an image"))); err != ErrNoCover {
 		t.Fatalf("garbage: %v", err)
 	}
+	// A 1x70000 strip fits within MaxPixels (16M) but exceeds JPEG's 65535 limit.
+	strip := tu.PNG(1, 1, 0)
+	binary.BigEndian.PutUint32(strip[16:], 1)
+	binary.BigEndian.PutUint32(strip[20:], 70000)
+	binary.BigEndian.PutUint32(strip[29:], crc32.ChecksumIEEE(strip[12:29]))
+	if _, err := s.Path(3, 1, src(strip)); err != ErrNoCover {
+		t.Fatalf("tall strip: want ErrNoCover, got %v", err)
+	}
 }

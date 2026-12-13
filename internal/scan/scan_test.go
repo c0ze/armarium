@@ -2,12 +2,14 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/c0ze/armarium/internal/config"
 	"github.com/c0ze/armarium/internal/formats"
@@ -251,5 +253,30 @@ func TestItemsThatFailedToOpenAreRetried(t *testing.T) {
 	items, _, _ := st.Items(ctx, store.ItemFilter{Limit: 1})
 	if items[0].Pages != 1 {
 		t.Fatalf("0-page item not retried: %+v", items[0])
+	}
+}
+
+func TestUnknownLibraryRefused(t *testing.T) {
+	sc, _ := newScanner(t, config.Library{Name: "Comics", Root: t.TempDir(), Kind: "comics"})
+	if err := sc.Run(context.Background(), "Nope"); !errors.Is(err, ErrUnknownLibrary) {
+		t.Fatalf("got %v, want ErrUnknownLibrary", err)
+	}
+	if err := sc.Start(context.Background(), "Nope"); !errors.Is(err, ErrUnknownLibrary) {
+		t.Fatalf("Start: got %v, want ErrUnknownLibrary", err)
+	}
+}
+
+func TestLabelHandlesUTF8Keys(t *testing.T) {
+	got := Labels{}.Label("örnek_çizgi-kitap")
+	if !utf8.ValidString(got) || got != "Örnek Çizgi Kitap" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestScannerCloseRefusesNewStarts(t *testing.T) {
+	sc, _ := newScanner(t, config.Library{Name: "Comics", Root: t.TempDir(), Kind: "comics"})
+	sc.Close()
+	if err := sc.Start(context.Background(), ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Start after Close: got %v, want context.Canceled", err)
 	}
 }

@@ -4,11 +4,17 @@ The public project site is **https://armarium.skriv.ist/** (GitHub Pages with a 
 domain; https://c0ze.github.io/armarium/ redirects there). Its source is in
 `site/`, separate from the embedded application UI in `web/`.
 
-It is plain HTML, CSS, and a small JavaScript enhancement for installation tabs
-and copy buttons. There is no build step, package installation, analytics, or
-third-party runtime request. Bebas Neue is self-hosted under its bundled OFL
-license in `site/assets/`. Cover illustrations are original HTML and SVG artwork;
-the library preview is illustrative, not a screenshot of a personal collection.
+It is plain HTML, CSS, and a small JavaScript enhancement for installation tabs,
+copy buttons, the light/dark theme and the language picker. The English text is
+in `site/index.html`; the twelve translations (`ja tr es pt de fr it zh ru fi sv
+nb`, the same as the Skrivist sites) are `site/locales/<code>.json`, fetched by
+relative URL. `?lang=<code>&theme=auto|light|dark` sets both, as on the Skrivist
+sites. After changing any English text, update every locale and run
+`python3 scripts/check-site-i18n.py` (CI runs it too). There is no build step,
+package installation, analytics, or third-party runtime request. Bebas Neue is
+self-hosted under its bundled OFL license in `site/assets/`. Cover illustrations
+are original HTML and SVG artwork; the library preview is illustrative, not a
+screenshot of a personal collection.
 
 ## Preview
 

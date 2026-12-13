@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - run: python3 scripts/check-site-i18n.py
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
