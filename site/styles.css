@@ -161,6 +161,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; -webkit-font-smoothing: antialiased; background: var(--paper); color: var(--ink); }
+.i18n-pending body { visibility: hidden; }
 ::selection { color: var(--amber-ink); background: var(--amber); }
 button, a { -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-underline-offset: .22em; }
