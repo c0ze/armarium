@@ -10,7 +10,7 @@
   "navStart": "Per iniziare",
   "navReaders": "App complementari",
   "heroEyebrow": "Self-hosted. Open source. Tuo.",
-  "heroDescription": "Un piccolo server in Go per i tuoi libri e fumetti. Indicalo su una cartella o una libreria Calibre. Sfoglia, leggi e servi la tua collezione via OPDS.",
+  "heroDescription": "Un piccolo server in Go per i tuoi libri e fumetti. Indica una cartella o una libreria Calibre. Sfoglia, leggi e servi la tua collezione via OPDS.",
   "heroCta": "Configura la tua libreria",
   "heroSource": "Esplora il codice sorgente",
   "heroNote": "Un solo binario. I tuoi file esistenti. Un po’ più di spazio per leggere.",
