@@ -1,7 +1,7 @@
 {
   "label": "NO",
   "pageTitle": "Armarium — Et lettere hjem for biblioteket ditt",
-  "metaDescription": "Armarium er en gratis, selvhostet server med åpen kildekode for bøker og tegneserier. Del mapper og Calibre-bibliotek via OPDS, les i nettleseren, og koble til Skrivist Books og Comics for å synkronisere leseposisjonen din.",
+  "metaDescription": "Armarium er en gratis, selvhostet server med åpen kildekode for bøker og tegneserier. Del mapper og Calibre-bibliotek via OPDS, les i nettleseren, og par Skrivist Books og Comics for å synkronisere leseposisjonen din.",
   "copySuccess": "Kopiert til utklippstavlen.",
   "copyFailed": "Kopiering er ikke tilgjengelig. Merk kommandoen og kopier den manuelt.",
   "skipLink": "Hopp til innhold",
@@ -54,7 +54,7 @@
   "feature4Title": "Behold lesestedet ditt.",
   "feature4Body": "Armarium lagrer hvor du er. Skrivist Books og Comics, webgrensesnittet og CrossPoint e-ink-lesere (over KOSync) lagrer det, og OPDS-sidestrømming plukker det opp så neste enhet starter der du slapp. Importer eksisterende fremdrift fra Kavita.",
   "feature5Title": "Koble til en telefon med én skanning.",
-  "feature5Body": "Koble til Skrivist Books eller Comics ved å skanne en Admin-QR-kode i appen. Hver enhet får sitt eget token som kan tilbakekalles. Webgrensesnittet bruker eierinnlogging.",
+  "feature5Body": "Par Skrivist Books eller Comics ved å skanne en Admin-QR-kode i appen. Hver enhet får sitt eget token som kan tilbakekalles. Webgrensesnittet bruker eierinnlogging.",
   "feature6Title": "Liten nok til å forbli enkel.",
   "feature6Body": "SQLite i ren Go, innebygd grensesnitt og ingen bakgrunnsskanning som standard. Kjør i Docker på NAS-en din, eller bruk binærfilen med et lite JSON API for egne verktøy.",
   "formatStripLabel": "På hyllen",
@@ -86,7 +86,7 @@
   "desktopStep2Title": "Åpne det.",
   "desktopStep2Body": "<strong>Mac:</strong> åpne diskbildet, dra Armarium til Programmer og åpne det; macOS spør én gang om du vil åpne en app fra internett. <strong>Windows:</strong> kjør installasjonsprogrammet; hvis Windows sier at den beskyttet PC-en din, velg Mer informasjon og deretter Kjør likevel. Ingen administratorpassord er nødvendig.",
   "desktopStep3Title": "Fullfør i nettleseren.",
-  "desktopStep3Body": "Armarium åpner en oppsettside: velg eierpassord, legg til mappene dine og velg hvem som kan lese (denne datamaskinen, enheter hjemme eller overalt med Tailscale). Koble deretter til telefonen fra menylinje- eller systemfeltikonet. Trinn-for-trinn-guider: <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-mac.md\">Mac</a>, <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-windows.md\">Windows</a>.",
+  "desktopStep3Body": "Armarium åpner en oppsettside: velg eierpassord, legg til mappene dine og velg hvem som kan lese (denne datamaskinen, enheter hjemme eller overalt med Tailscale). Par deretter telefonen fra menylinje- eller systemfeltikonet. Trinn-for-trinn-guider: <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-mac.md\">Mac</a>, <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-windows.md\">Windows</a>.",
   "dockerStep1Title": "Hent startfilene.",
   "codeLabelTerminal": "Terminal",
   "copyBtn": "Kopier",
@@ -133,9 +133,9 @@
   "pairingStep2Title": "Skann koden i appen.",
   "pairingStep2Body": "I Skrivist Books eller Comics trykker du Legg til bibliotek → Skann QR-kode. Katalogadressen fylles inn for deg.",
   "pairingStep3Title": "Koble til. Velg neste bok.",
-  "pairingStep3Body": "Bla i katalogen og velg Les bok eller Les utgivelse. Hver tilkobling har et token du kan tilbakekalle i Admin.",
+  "pairingStep3Body": "Bla i katalogen og velg Les bok eller Les utgivelse. Hver paring har et token du kan tilbakekalle i Admin.",
   "pairingConfigNote2": "En hjemmenettverks- eller Tailscale-server fungerer så lenge telefonen er på det samme nettverket. Last ned en tittel før du går uten nett.",
-  "pairingGuideLink": "Veiledning for tilkobling og nettverk",
+  "pairingGuideLink": "Veiledning for paring og nettverk",
   "opdsSummary": "Har du allerede en OPDS-leser?",
   "opdsP1": "Legg til <code>https://&lt;your-host&gt;/opds/v1.2/catalog</code> i OPDS 1.2-leseren din. Opprett et token under <strong>Admin → API tokens</strong>, bruk et valgfritt brukernavn og oppgi tokenet som passord for Basic-autentisering.",
   "opdsP2": "For apper uten Basic-autentisering bruker du <code>https://&lt;your-host&gt;/opds/t/&lt;token&gt;/v1.2/catalog</code>. Behandle den adressen som påloggingsinformasjon. OPDS-klienter som KOReader, Panels og Chunky kan bruke disse feedene; funksjonene varierer mellom lesere.",
@@ -160,5 +160,5 @@
   "ariaCopyBinaryConfig": "Kopier konfigurasjonskommandoer for binærfilen",
   "ariaCopyBinaryStart": "Kopier startkommando for binærfilen",
   "ariaRoute": "Mappene dine kobles til Armarium, som betjener Skrivist",
-  "ariaCopyPairConfig": "Kopier konfigurasjon for telefontilkobling"
+  "ariaCopyPairConfig": "Kopier konfigurasjon for telefonparing"
 }

@@ -1,7 +1,7 @@
 {
   "label": "ES",
   "pageTitle": "Armarium — Un hogar más ligero para tu biblioteca",
-  "metaDescription": "Armarium es un servidor gratuito, de código abierto y autoalojado para libros y cómics. Sirve carpetas y bibliotecas de Calibre por OPDS, lee en el navegador y vincula Skrivist Books y Comics para sincronizar tu progreso de lectura.",
+  "metaDescription": "Armarium es un servidor gratuito, de código abierto y autoalojado para libros y cómics. Sirve carpetas y bibliotecas de Calibre por OPDS, lee en el navegador y empareja Skrivist Books y Comics para sincronizar tu progreso de lectura.",
   "copySuccess": "Copiado al portapapeles.",
   "copyFailed": "No se pudo copiar. Selecciona el comando y cópialo manualmente.",
   "skipLink": "Ir al contenido",
@@ -54,7 +54,7 @@
   "feature4Title": "Guarda tu página.",
   "feature4Body": "Armarium guarda dónde te quedaste. Skrivist Books y Comics, la interfaz web y los lectores de tinta electrónica CrossPoint (mediante KOSync) lo registran, y el streaming de páginas OPDS lo retoma para que el siguiente dispositivo empiece donde lo dejaste. Importa el progreso existente desde Kavita.",
   "feature5Title": "Conecta un teléfono con un escaneo.",
-  "feature5Body": "Vincula Skrivist Books o Comics escaneando un código QR de Admin desde la app. Cada dispositivo recibe su propio token revocable. La interfaz web usa inicio de sesión de propietario.",
+  "feature5Body": "Empareja Skrivist Books o Comics escaneando un código QR de Admin desde la app. Cada dispositivo recibe su propio token revocable. La interfaz web usa inicio de sesión de propietario.",
   "feature6Title": "Tan pequeño que sigue siendo sencillo.",
   "feature6Body": "SQLite en Go puro, interfaz integrada y sin escaneo en segundo plano por defecto. Ejecútalo en Docker en tu NAS, o usa el binario con una pequeña API JSON para tus propias herramientas.",
   "formatStripLabel": "En la estantería",
@@ -86,7 +86,7 @@
   "desktopStep2Title": "Ábrelo.",
   "desktopStep2Body": "<strong>Mac:</strong> abre la imagen de disco, arrastra Armarium a Aplicaciones y ábrelo; macOS pregunta una vez si quieres abrir una app descargada de Internet. <strong>Windows:</strong> ejecuta el instalador; si Windows dice que protegió tu PC, elige Más información y luego Ejecutar de todas formas. No hace falta contraseña de administrador.",
   "desktopStep3Title": "Termina en tu navegador.",
-  "desktopStep3Body": "Armarium abre una página de configuración: elige la contraseña de propietario, añade tus carpetas y decide quién puede leer (este ordenador, dispositivos en casa o desde cualquier lugar con Tailscale). Después vincula tu teléfono desde el icono de la barra de menús o de la bandeja. Guías paso a paso: <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-mac.md\">Mac</a>, <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-windows.md\">Windows</a>.",
+  "desktopStep3Body": "Armarium abre una página de configuración: elige la contraseña de propietario, añade tus carpetas y decide quién puede leer (este ordenador, dispositivos en casa o desde cualquier lugar con Tailscale). Después empareja tu teléfono desde el icono de la barra de menús o de la bandeja. Guías paso a paso: <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-mac.md\">Mac</a>, <a href=\"https://github.com/c0ze/armarium/blob/main/docs/install-windows.md\">Windows</a>.",
   "dockerStep1Title": "Descarga los archivos iniciales.",
   "codeLabelTerminal": "Terminal",
   "copyBtn": "Copiar",
@@ -133,9 +133,9 @@
   "pairingStep2Title": "Escanea el código en la app.",
   "pairingStep2Body": "En Skrivist Books o Comics, toca Añadir biblioteca → Escanear código QR. La dirección del catálogo se rellena automáticamente.",
   "pairingStep3Title": "Conecta. Elige tu próxima lectura.",
-  "pairingStep3Body": "Explora el catálogo y elige Leer libro o Leer número. Cada vinculación tiene un token que puedes revocar en Admin.",
+  "pairingStep3Body": "Explora el catálogo y elige Leer libro o Leer número. Cada emparejamiento tiene un token que puedes revocar en Admin.",
   "pairingConfigNote2": "Un servidor en la red doméstica o en Tailscale funciona siempre que el teléfono también esté en esa red. Descarga un título antes de quedarte sin conexión.",
-  "pairingGuideLink": "Guía de vinculación y conectividad",
+  "pairingGuideLink": "Guía de emparejamiento y conectividad",
   "opdsSummary": "¿Ya tienes un lector OPDS?",
   "opdsP1": "Añade <code>https://&lt;your-host&gt;/opds/v1.2/catalog</code> a tu lector OPDS 1.2. Crea un token en <strong>Admin → API tokens</strong>, usa cualquier nombre de usuario e introduce el token como contraseña de autenticación Basic.",
   "opdsP2": "Para apps sin autenticación Basic, usa <code>https://&lt;your-host&gt;/opds/t/&lt;token&gt;/v1.2/catalog</code>. Trata esa dirección como una credencial. Clientes OPDS como KOReader, Panels y Chunky pueden usar estos catálogos; las capacidades varían según el lector.",
@@ -160,5 +160,5 @@
   "ariaCopyBinaryConfig": "Copiar comandos de configuración del binario",
   "ariaCopyBinaryStart": "Copiar comando de inicio del binario",
   "ariaRoute": "Tus carpetas se conectan a Armarium, que sirve a Skrivist",
-  "ariaCopyPairConfig": "Copiar configuración de vinculación del teléfono"
+  "ariaCopyPairConfig": "Copiar configuración de emparejamiento del teléfono"
 }
