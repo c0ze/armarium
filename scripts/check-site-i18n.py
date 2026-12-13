@@ -142,7 +142,13 @@ def english() -> tuple[dict[str, str], set[str], list[str], list[str]]:
     return en, set(p.html), errors, p.picker
 
 
+# A translation may wrap a brand name in <span lang="en">…</span> so CSS uppercases it the
+# English way (Turkish would turn Calibre into CALİBRE). Only that span, only around plain text.
+EN_SPAN = re.compile(r'<span lang="en">([^<]*)</span>')
+
+
 def markup(value: str) -> tuple[Counter, Counter, Counter]:
+    value = EN_SPAN.sub(r"\1", value)
     tags = Counter(re.findall(r"</?[a-zA-Z][^>]*>", value))
     entities = Counter(re.findall(r"&[#a-zA-Z0-9]+;", value))
     code = Counter(re.findall(r"<code>(.*?)</code>", value, re.S))

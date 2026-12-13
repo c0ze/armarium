@@ -131,7 +131,7 @@ class InlineHTMLValidator(HTMLParser):
                 self.errors.append(f"disallowed javascript: URI in {kl}")
             if t == "a" and kl == "href":
                 self.hrefs.append(val)
-            elif kl not in ("href", "class"):
+            elif kl not in ("href", "class") and not (t == "span" and kl == "lang" and val == "en"):
                 self.errors.append(f"unexpected attribute {kl} on <{t}>")
         if t != "br":
             self.stack.append(t)
