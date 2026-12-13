@@ -1,6 +1,7 @@
 # Project website
 
-The public project site is **https://c0ze.github.io/armarium/**. Its source is in
+The public project site is **https://armarium.skriv.ist/** (GitHub Pages with a custom
+domain; https://c0ze.github.io/armarium/ redirects there). Its source is in
 `site/`, separate from the embedded application UI in `web/`.
 
 It is plain HTML, CSS, and a small JavaScript enhancement for installation tabs,
