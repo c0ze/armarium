@@ -1,7 +1,7 @@
 {
   "label": "FI",
   "pageTitle": "Armarium — Kevyempi koti kirjastollesi",
-  "metaDescription": "Armarium on kevyt, itse isännöitävä Go-palvelin kirjoille ja sarjakuville. Jaa kansiot ja Calibre-kirjastot OPDS:llä, lue selaimessa ja yhdistä Skrivist Books ja Comics.",
+  "metaDescription": "Armarium on kevyt, itse isännöitävä Go-palvelin kirjoille ja sarjakuville. Jaa kansiot ja Calibre-kirjastot OPDS:llä, lue selaimessa ja muodosta pariliitos Skrivist Booksiin ja Comicsiin.",
   "copySuccess": "Kopioitu leikepöydälle.",
   "copyFailed": "Kopiointi ei ole käytettävissä. Valitse komento ja kopioi se käsin.",
   "skipLink": "Siirry sisältöön",
@@ -46,7 +46,7 @@
   "feature4Title": "Pidä paikkasi tallessa.",
   "feature4Body": "Eteneminen tallentuu palvelimelle, ja sitä jakavat verkkokäyttöliittymä, OPDS-sivustriimaus ja Armariumin API:a käyttävät lukijat. Tuo olemassa oleva eteneminen Kavitasta.",
   "feature5Title": "Yhdistä puhelin yhdellä skannauksella.",
-  "feature5Body": "Yhdistä Skrivist Books tai Comics skannaamalla Adminin QR-koodi sovelluksessa. Jokainen laite saa oman peruttavissa olevan tunnuksen. Verkkokäyttöliittymässä käytetään omistajan kirjautumista.",
+  "feature5Body": "Muodosta pariliitos Skrivist Booksiin tai Comicsiin skannaamalla Adminin QR-koodi sovelluksessa. Jokainen laite saa oman peruttavissa olevan tunnuksen. Verkkokäyttöliittymässä käytetään omistajan kirjautumista.",
   "feature6Title": "Tarpeeksi pieni pysyäkseen yksinkertaisena.",
   "feature6Body": "Puhdas Go-SQLite, upotettu käyttöliittymä eikä oletuksena taustaskannausta. Aja Dockerissa NAS-laitteellasi tai käytä binääriä pienen JSON API:n kanssa omissa työkaluissasi.",
   "formatStripLabel": "Hyllyssä",
