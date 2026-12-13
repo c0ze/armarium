@@ -12,7 +12,7 @@
   "navReaders": "App complementari",
   "heroEyebrow": "Gratuito. Open source. Tuo.",
   "heroTitle": "La tua collezione.<br>Una casa più <span>leggera.</span>",
-  "heroDescription": "Un piccolo server in Go per i tuoi libri e fumetti. Indicalo su una cartella o una libreria Calibre e poi leggi dove preferisci: nel browser, in qualsiasi app OPDS o in Skrivist Books e Comics, che tengono sincronizzato il segno.",
+  "heroDescription": "Un piccolo server in Go per i tuoi libri e fumetti. Indica una cartella o una libreria Calibre e poi leggi dove preferisci: nel browser, in qualsiasi app OPDS o in Skrivist Books e Comics, che tengono sincronizzato il segno.",
   "heroCta": "Scarica Armarium",
   "heroSource": "Esplora il codice sorgente",
   "heroNote": "Un’app per il tuo Mac o PC, oppure un singolo binario per il tuo server. I tuoi file esistenti. Un po’ più di spazio per leggere.",
