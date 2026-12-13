@@ -395,7 +395,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   --display: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
 }
-:lang(ru) {
+:lang(ru), :lang(tr) {
   --display: 'Segoe UI', 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
 }
 :lang(ja) h1, :lang(ja) h2, :lang(ja) h3,
@@ -418,21 +418,21 @@ pre code { font-size: inherit; overflow-wrap: normal; }
 :lang(zh) .micro, :lang(zh) .eyebrow, :lang(zh) .button, :lang(zh) .copy-button { text-transform: none; letter-spacing: .04em; }
 :lang(ja) .story-copy > .story-lead, :lang(zh) .story-copy > .story-lead { font-family: var(--body); font-weight: 600; line-height: 1.45; }
 
-:lang(ru) h1, :lang(ru) h2, :lang(ru) h3 {
+:lang(ru) h1, :lang(ru) h2, :lang(ru) h3, :lang(tr) h1, :lang(tr) h2, :lang(tr) h3 {
   font-weight: 700;
   line-height: 1.16;
   letter-spacing: -.01em;
 }
-:lang(ru) .hero h1 { font-size: clamp(38px, 4.3vw, 58px); line-height: 1.15; }
-:lang(ru) .section-heading h2, :lang(ru) .section-bar h2 { font-size: clamp(28px, 3.1vw, 40px); line-height: 1.16; }
-:lang(ru) .setup-intro h3, :lang(ru) .downloads-heading h3, :lang(ru) .pairing-copy h3 { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
-:lang(ru) .feature h3 { font-size: clamp(18px, 1.9vw, 23px); line-height: 1.22; }
-:lang(ru) .closing h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.2; }
-:lang(ru) .preview-heading h2 { font-size: 20px; line-height: 1.18; }
+:lang(ru) .hero h1, :lang(tr) .hero h1 { font-size: clamp(38px, 4.3vw, 58px); line-height: 1.15; }
+:lang(ru) .section-heading h2, :lang(ru) .section-bar h2, :lang(tr) .section-heading h2, :lang(tr) .section-bar h2 { font-size: clamp(28px, 3.1vw, 40px); line-height: 1.16; }
+:lang(ru) .setup-intro h3, :lang(ru) .downloads-heading h3, :lang(ru) .pairing-copy h3, :lang(tr) .setup-intro h3, :lang(tr) .downloads-heading h3, :lang(tr) .pairing-copy h3 { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
+:lang(ru) .feature h3, :lang(tr) .feature h3 { font-size: clamp(18px, 1.9vw, 23px); line-height: 1.22; }
+:lang(ru) .closing h2, :lang(tr) .closing h2 { font-size: clamp(22px, 2.4vw, 30px); line-height: 1.2; }
+:lang(ru) .preview-heading h2, :lang(tr) .preview-heading h2 { font-size: 20px; line-height: 1.18; }
 
 :lang(ja) .brand, :lang(ja) .preview-brand, :lang(ja) .cover strong, :lang(ja) .reader-card h3,
 :lang(zh) .brand, :lang(zh) .preview-brand, :lang(zh) .cover strong, :lang(zh) .reader-card h3,
-:lang(ru) .brand, :lang(ru) .preview-brand, :lang(ru) .cover strong, :lang(ru) .reader-card h3 {
+:lang(ru) .brand, :lang(ru) .preview-brand, :lang(ru) .cover strong, :lang(ru) .reader-card h3, :lang(tr) .brand, :lang(tr) .preview-brand, :lang(tr) .cover strong, :lang(tr) .reader-card h3 {
   font-family: 'Bebas Neue', 'Arial Narrow', sans-serif;
   font-weight: 400;
   text-transform: uppercase;
@@ -451,7 +451,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .header-controls { padding-left: 16px; gap: 8px; }
   .hero { gap: 32px; padding-block: 70px; }
   .hero h1 { font-size: 64px; }
-  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1 { font-size: clamp(34px, 4.6vw, 48px); }
+  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1, :lang(tr) .hero h1 { font-size: clamp(34px, 4.6vw, 48px); }
   .hero-description { font-size: 14px; }
   .hero-actions { gap: 15px; }
   .hero-actions .button { padding: 14px 17px; font-size: 10px; }
@@ -481,7 +481,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .hero { grid-template-columns: 1fr; gap: 45px; padding-block: 56px; }
   .hero-copy { max-width: 590px; }
   .hero h1 { font-size: clamp(62px, 11vw, 85px); }
-  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1 { font-size: clamp(34px, 7.2vw, 52px); }
+  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1, :lang(tr) .hero h1 { font-size: clamp(34px, 7.2vw, 52px); }
   .hero-description { max-width: 485px; font-size: 16px; }
   .library-preview { width: min(560px, calc(100% - 14px)); justify-self: center; }
   .preview-body { grid-template-columns: 104px 1fr; }
@@ -495,13 +495,13 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .section { padding-block: 70px; }
   .story { grid-template-columns: .8fr 1.2fr; gap: 36px; }
   .section-heading h2 { font-size: 46px; }
-  :lang(ja) .section-heading h2, :lang(zh) .section-heading h2, :lang(ru) .section-heading h2 { font-size: clamp(26px, 5vw, 36px); }
+  :lang(ja) .section-heading h2, :lang(zh) .section-heading h2, :lang(ru) .section-heading h2, :lang(tr) .section-heading h2 { font-size: clamp(26px, 5vw, 36px); }
   .story-copy { padding-top: 30px; }
   .story-copy > .story-lead { font-size: 23px; }
   .story-copy > p { font-size: 14px; }
   .section-bar { align-items: flex-start; }
   .section-bar h2 { font-size: 43px; }
-  :lang(ja) .section-bar h2, :lang(zh) .section-bar h2, :lang(ru) .section-bar h2 { font-size: clamp(26px, 5vw, 36px); }
+  :lang(ja) .section-bar h2, :lang(zh) .section-bar h2, :lang(ru) .section-bar h2, :lang(tr) .section-bar h2 { font-size: clamp(26px, 5vw, 36px); }
   .section-bar > p { padding-top: 30px; }
   .feature-grid { grid-template-columns: 1fr 1fr; }
   .feature:not(:nth-child(3n+1)) { border-left: 0; padding-left: 0; }
@@ -523,7 +523,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .closing { padding: 28px; gap: 20px; flex-wrap: wrap; }
   .closing .button { margin-left: 66px; }
   .closing h2 { font-size: 33px; }
-  :lang(ja) .closing h2, :lang(zh) .closing h2, :lang(ru) .closing h2 { font-size: clamp(22px, 4.5vw, 28px); }
+  :lang(ja) .closing h2, :lang(zh) .closing h2, :lang(ru) .closing h2, :lang(tr) .closing h2 { font-size: clamp(22px, 4.5vw, 28px); }
   .site-footer { gap: 18px; }
 }
 @media (max-width: 500px) {
@@ -542,7 +542,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .hero { gap: 39px; padding-block: 44px 48px; }
   .hero .eyebrow { font-size: 9px; letter-spacing: .12em; margin-bottom: 20px; }
   .hero h1 { font-size: clamp(50px, 12.9vw, 64px); }
-  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1 { font-size: clamp(30px, 8vw, 40px); }
+  :lang(ja) .hero h1, :lang(zh) .hero h1, :lang(ru) .hero h1, :lang(tr) .hero h1 { font-size: clamp(30px, 8vw, 40px); }
   .hero-description { font-size: 14px; margin-top: 20px; }
   .hero-actions { gap: 19px; }
   .hero-actions .button { padding: 14px; gap: 12px; font-size: 9px; }
@@ -559,7 +559,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .preview-sidebar-bottom .micro { font-size: 5px; }
   .preview-content { padding: 16px 11px; }
   .preview-heading h2 { font-size: 24px; }
-  :lang(ja) .preview-heading h2, :lang(zh) .preview-heading h2, :lang(ru) .preview-heading h2 { font-size: 17px; }
+  :lang(ja) .preview-heading h2, :lang(zh) .preview-heading h2, :lang(ru) .preview-heading h2, :lang(tr) .preview-heading h2 { font-size: 17px; }
   .preview-subheading { font-size: 7px; }
   .book-wall { gap: 5px; margin-top: 16px; }
   .cover { padding: 5px; aspect-ratio: 2 / 3.5; }
@@ -582,7 +582,7 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .section-heading { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: end; }
   .section-heading .eyebrow { grid-column: 1 / -1; margin-bottom: 16px; }
   .section-heading h2 { font-size: 40px; }
-  :lang(ja) .section-heading h2, :lang(zh) .section-heading h2, :lang(ru) .section-heading h2 { font-size: 26px; }
+  :lang(ja) .section-heading h2, :lang(zh) .section-heading h2, :lang(ru) .section-heading h2, :lang(tr) .section-heading h2 { font-size: 26px; }
   .etymology { margin-top: 0; font-size: 9px; }
   .etymology em { font-size: 12px; }
   .story-copy { padding-top: 0; }
@@ -590,19 +590,19 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .section-bar { flex-direction: column; gap: 13px; margin-bottom: 28px; }
   .section-bar > p { padding-top: 0; }
   .section-bar h2 { font-size: 38px; }
-  :lang(ja) .section-bar h2, :lang(zh) .section-bar h2, :lang(ru) .section-bar h2 { font-size: 26px; }
+  :lang(ja) .section-bar h2, :lang(zh) .section-bar h2, :lang(ru) .section-bar h2, :lang(tr) .section-bar h2 { font-size: 26px; }
   .section-bar > p br { display: none; }
   .eyebrow { font-size: 9px; }
   .feature-grid { grid-template-columns: 1fr; }
   .feature, .feature:nth-child(2n) { padding: 23px 0; border-left: 0; }
   .feature-icon { margin-bottom: 12px; }
   .feature h3 { font-size: 27px; }
-  :lang(ja) .feature h3, :lang(zh) .feature h3, :lang(ru) .feature h3 { font-size: 20px; }
+  :lang(ja) .feature h3, :lang(zh) .feature h3, :lang(ru) .feature h3, :lang(tr) .feature h3 { font-size: 20px; }
   .format-strip { gap: 7px; }
   .format-strip .micro { margin-right: 7px; font-size: 8px; }
   .setup-intro { display: block; }
   .setup-intro h3 { font-size: 37px; }
-  :lang(ja) .setup-intro h3, :lang(zh) .setup-intro h3, :lang(ru) .setup-intro h3 { font-size: 25px; }
+  :lang(ja) .setup-intro h3, :lang(zh) .setup-intro h3, :lang(ru) .setup-intro h3, :lang(tr) .setup-intro h3 { font-size: 25px; }
   .setup-intro h3 br { display: none; }
   .setup-tip { margin-top: 25px; }
   .setup-tabs { gap: 16px; }
@@ -616,13 +616,13 @@ pre code { font-size: inherit; overflow-wrap: normal; }
   .reader-card h3 { font-size: 35px; }
   .pairing-layout { margin-top: 45px; }
   .pairing-copy h3 { font-size: 36px; }
-  :lang(ja) .pairing-copy h3, :lang(zh) .pairing-copy h3, :lang(ru) .pairing-copy h3 { font-size: 24px; }
+  :lang(ja) .pairing-copy h3, :lang(zh) .pairing-copy h3, :lang(ru) .pairing-copy h3, :lang(tr) .pairing-copy h3 { font-size: 24px; }
   .opds-details { margin-top: 40px; }
   .opds-details summary { font-size: 12px; }
   .closing { padding: 25px 21px; gap: 18px; }
   .closing-icon { width: 30px; height: 30px; }
   .closing h2 { font-size: 29px; }
-  :lang(ja) .closing h2, :lang(zh) .closing h2, :lang(ru) .closing h2 { font-size: 22px; }
+  :lang(ja) .closing h2, :lang(zh) .closing h2, :lang(ru) .closing h2, :lang(tr) .closing h2 { font-size: 22px; }
   .closing .eyebrow { font-size: 7px; }
   .closing .button { margin-left: 48px; font-size: 9px; padding: 13px 16px; }
   .site-footer { padding-block: 30px; }
