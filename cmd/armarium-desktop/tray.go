@@ -17,11 +17,10 @@ type tray struct {
 	sup     *desktop.Supervisor
 	cancel  context.CancelFunc
 	stopped chan struct{}
+	titles  chan string // the status line's next text; see setStatus
 
 	mu         sync.Mutex
-	status     *systray.MenuItem
 	openedOnce bool
-	exiting    bool // menu updates stop: they would wait on the main thread exit blocks
 }
 
 const (
@@ -45,9 +44,13 @@ func (t *tray) ready(ctx context.Context) {
 	settings := systray.AddMenuItem("Settings…", "Libraries, who can read, password")
 	status := systray.AddMenuItem(statusStarting, "")
 	status.Disable()
-	t.mu.Lock()
-	t.status = status
-	t.mu.Unlock()
+	// The only caller of SetTitle: systray doesn't guard the title against
+	// two callers, and on macOS the call waits for the main thread.
+	go func() {
+		for s := range t.titles {
+			status.SetTitle(s)
+		}
+	}()
 	systray.AddSeparator()
 	login := systray.AddMenuItemCheckbox("Start at login", "Start Armarium when you log in", false)
 	if t.sup.LoginItem == nil {
@@ -108,11 +111,9 @@ func (t *tray) ready(ctx context.Context) {
 // Apple Event): stop the server so the database closes cleanly.
 //
 // It runs on the main thread, and systray applies menu changes there and
-// waits for them, so the menu must not change while it waits for the server.
+// waits for them, so nothing the server needs to stop may wait on the menu:
+// setStatus only hands the text over.
 func (t *tray) exit() {
-	t.mu.Lock()
-	t.exiting = true
-	t.mu.Unlock()
 	t.cancel()
 	select {
 	case <-t.stopped:
@@ -176,13 +177,18 @@ func (t *tray) watchScans(ctx context.Context) {
 	}
 }
 
-// setStatus calls SetTitle without t.mu: on macOS it waits for the main
-// thread, and exit holds the main thread while it takes t.mu.
+// setStatus hands the status line's text to the goroutine that sets it and
+// never waits: a text not yet shown is replaced by the newer one.
 func (t *tray) setStatus(s string) {
-	t.mu.Lock()
-	status, exiting := t.status, t.exiting
-	t.mu.Unlock()
-	if status != nil && !exiting {
-		status.SetTitle(s)
+	for {
+		select {
+		case t.titles <- s:
+			return
+		default:
+		}
+		select {
+		case <-t.titles:
+		default:
+		}
 	}
 }

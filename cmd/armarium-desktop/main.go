@@ -54,7 +54,7 @@ func main() {
 	log.Info("armarium desktop starting", "version", version, "config", paths.Config)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &tray{paths: paths, log: log, cancel: cancel, stopped: make(chan struct{})}
+	t := &tray{paths: paths, log: log, cancel: cancel, stopped: make(chan struct{}), titles: make(chan string, 1)}
 	t.sup = &desktop.Supervisor{
 		Paths: paths, Log: log, UI: web.FS(), Version: version,
 		OnState: t.onState, LoginItem: newLoginItem(),
