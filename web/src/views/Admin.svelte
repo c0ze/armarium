@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { api, type Library, type ScanStatus, type Token } from '../lib/api';
+  import { api, ApiError, type Library, type ScanStatus, type Token } from '../lib/api';
   import Icon from './Icon.svelte';
   import PairPhone from './PairPhone.svelte';
   import { link } from '../lib/router.svelte';
@@ -34,8 +34,16 @@
   function startPolling() {
     if (poll) return;
     poll = setInterval(async () => {
-      status = await api.scanStatus();
-      if (!status.running) { clearInterval(poll); poll = undefined; }
+      try {
+        status = await api.scanStatus();
+        if (!status.running) { clearInterval(poll); poll = undefined; }
+      } catch (e) {
+        error = (e as Error).message;
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          clearInterval(poll);
+          poll = undefined;
+        }
+      }
     }, 1500);
   }
 
@@ -73,7 +81,11 @@
     } catch (e) {
       error = (e as Error).message;
     } finally {
-      tokens = await api.tokens();
+      try {
+        tokens = await api.tokens();
+      } catch (e) {
+        if (!error) error = (e as Error).message;
+      }
     }
   }
 
@@ -115,7 +127,7 @@
 
   <section>
     <div class="bar"><h2>API tokens</h2></div>
-    <p class="note muted">For PanelFlow, comics.skriv.ist and OPDS apps. A token reads and saves progress; it can never administer.</p>
+    <p class="note muted">For the Skrivist apps, PanelFlow and other OPDS apps. A token reads and saves progress; it can never administer.</p>
     <form onsubmit={createToken} class="new">
       <input placeholder="Name it after the app, e.g. panelflow" bind:value={newName} maxlength="64" aria-label="Token name" />
       <button disabled={!newName.trim()}>Create token</button>
@@ -149,7 +161,8 @@
     <div class="bar"><h2>Connecting apps</h2></div>
     <dl>
       <dt class="caps">OPDS, Basic auth</dt><dd><code>{origin}/opds/v1.2/catalog</code> · any user name, a token as the password</dd>
-      <dt class="caps">PanelFlow · comics.skriv.ist</dt><dd>Server <code>{origin}</code> and a token; the reader's origin must be in <code>cors_origins</code></dd>
+      <dt class="caps">Skrivist Books · Comics</dt><dd>Pair them above; no token or address to type</dd>
+      <dt class="caps">PanelFlow</dt><dd>Server <code>{origin}</code> and a token; the reader's origin must be in <code>cors_origins</code></dd>
     </dl>
   </section>
 {/if}

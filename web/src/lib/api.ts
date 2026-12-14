@@ -146,7 +146,7 @@ export interface PairReader {
   url: string;
   origin: string;
   corsAllowed: boolean;
-  /** A Skrivist desktop app (skrivist-<app>://pair) rather than a hosted reader. */
+  /** A Skrivist Mac or Windows app, opened on this computer, rather than a phone app paired by QR code. */
   desktop?: boolean;
   /** The Skrivist Books phone app, which scans the QR from Add library → Scan QR code. */
   native?: boolean;

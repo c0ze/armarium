@@ -22,9 +22,9 @@ basic setup, and reading with Skrivist Books and Comics.
   viewer, and an admin page for scanning and API tokens. Works on phones.
 - **Installers for Mac and Windows** with a setup page in the browser: pick your
   folders and who can read, set a password, done.
-- **Phone pairing:** Admin shows a QR code for the Skrivist Books app or the
-  [Skrivist Comics](https://comics.skriv.ist) and [Skrivist Books](https://books.skriv.ist)
-  web readers; no addresses or tokens to type.
+- **Phone pairing:** Admin shows a QR code; scan it in the Skrivist Books or
+  Skrivist Comics app for iPhone, iPad or Android (Add library → Scan QR code) and
+  your library is added. No addresses or tokens to type.
 - **Light on hardware:** one static binary with pure-Go SQLite, about 30–50 MB of
   memory while scanning ten thousand books, incremental scans that only open new or
   changed files, and no background indexing unless you ask for it.
@@ -59,21 +59,19 @@ setting is explained in [deploy/armarium.example.toml](deploy/armarium.example.t
 ### Read on your phone
 
 - **At home, no HTTPS needed:** in the desktop app's Settings, choose **Devices
-  at home**. Then **Pair a phone** (in the menu or Admin), pick **Skrivist Books
-  app**, and scan the QR code from the Books app (Add library → Scan QR code).
+  at home**. Then **Pair a phone** (in the menu or Admin), pick Skrivist Comics
+  or Skrivist Books, and scan the QR code from the app on the phone (**Add
+  library → Scan QR code**).
 - **Anywhere, with Tailscale:** tick **Also from anywhere, with Tailscale** in
   Settings; Armarium sets up a private HTTPS address with `tailscale serve`.
-- **Your own HTTPS address** (a reverse proxy on a NAS, for example): set three
-  things in `armarium.toml`:
+- **On a NAS or a server:** set the address the phone uses in `armarium.toml`.
+  At home that can be plain HTTP on your network or Tailscale; anywhere else it
+  needs HTTPS (a reverse proxy such as Synology's, Caddy or Tailscale Serve):
   ```toml
   allowed_hosts = ["armarium.example.com"]
   public_url    = "https://armarium.example.com"
-  cors_origins  = [
-    "https://comics.skriv.ist", "https://books.skriv.ist",
-    "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",
-  ]
   ```
-  The web readers (comics.skriv.ist, books.skriv.ist) need HTTPS.
+  Restart, log in, open **Admin → Pair a phone** and scan the code from the app.
 
 Each pairing gets its own token; revoke it under API tokens in Admin to unpair.
 Details in [docs/clients.md](docs/clients.md#pairing-a-phone).
@@ -85,10 +83,14 @@ computer**: it opens the app with your library filled in, and works over plain
 HTTP on your network too. See
 [docs/clients.md](docs/clients.md#pairing-this-computer).
 
-The example configuration also allows the Skrivist macOS and Windows apps.
-When upgrading an existing installation to v0.3.2 or later, add the three desktop
-origins above to your existing `cors_origins` and restart Armarium; upgrading
-the binary or Docker image preserves your configuration.
+The Mac and Windows apps need their origins in `cors_origins`; the example
+configuration has them:
+```toml
+cors_origins = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]
+```
+When upgrading an installation older than v0.3.2, add them to your existing
+`cors_origins` and restart Armarium; upgrading the binary or Docker image keeps
+your configuration.
 
 From source (Go 1.26+, Node 22+):
 
@@ -103,9 +105,9 @@ make desktop              # the desktop app for this machine (cgo on macOS)
 
 - **OPDS readers** (KOReader, Panels, Chunky, …): `/opds/v1.2/catalog` with Basic
   auth, or a token in the path for apps without it.
-- **Skrivist Comics and Skrivist Books** (comics.skriv.ist, books.skriv.ist, and
-  their Mac and Windows apps): offline-first readers; pair them from Admin.
-- **PanelFlow / comics.skriv.ist Armarium mode:** guided panel-by-panel reading with
+- **Skrivist Comics and Skrivist Books** (iPhone, iPad, Mac, Android and
+  Windows): offline-first readers with progress sync; pair them from Admin.
+- **PanelFlow Armarium mode:** guided panel-by-panel reading in the browser with
   progress sync.
 - **CrossPoint Reader** (Xteink X4 and other e-ink readers): OPDS downloads and
   reading positions synced over the KOReader sync protocol at `/kosync`.

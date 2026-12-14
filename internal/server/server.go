@@ -113,8 +113,14 @@ func (a *App) Serve(ctx context.Context, opts ServeOptions) error {
 	if err != nil {
 		return err
 	}
+	schedCtx, stopSched := context.WithCancel(ctx)
+	var schedDone chan struct{}
 	if h := a.Cfg.Scan.IntervalH; h > 0 {
-		go a.scheduledScans(ctx, time.Duration(h)*time.Hour)
+		schedDone = make(chan struct{})
+		go func() {
+			defer close(schedDone)
+			a.scheduledScans(schedCtx, time.Duration(h)*time.Hour)
+		}()
 	}
 	a.Log.Info("armarium listening", "version", a.Version, "addr", ln.Addr().String(), "libraries", len(a.Cfg.Libraries))
 	if opts.Ready != nil {
@@ -130,7 +136,13 @@ func (a *App) Serve(ctx context.Context, opts ServeOptions) error {
 			opts.OnSetup(url)
 		}
 	}
-	return srv.ServeListener(ctx, ln)
+	err = srv.ServeListener(ctx, ln)
+	stopSched()
+	if schedDone != nil {
+		<-schedDone
+	}
+	a.Scanner.Close()
+	return err
 }
 
 // baseURL is where a browser on this machine reaches a server listening on
@@ -181,7 +193,7 @@ func (a *App) scheduledScans(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := a.Scanner.Run(ctx, ""); err != nil && !errors.Is(err, scan.ErrRunning) {
+			if err := a.Scanner.Start(ctx, ""); err != nil && !errors.Is(err, scan.ErrRunning) && !errors.Is(err, context.Canceled) {
 				a.Log.Error("scheduled scan", "err", err)
 			}
 		}

@@ -131,11 +131,11 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 			s.mu.Unlock()
 			s.setState(State{Running: true, URL: url, Err: msg})
 			if scan {
-				go func() {
-					if err := app.Scanner.Run(serveCtx, ""); err != nil && serveCtx.Err() == nil {
-						s.Log.Warn("scan after settings change", "err", err)
-					}
-				}()
+				// Start, not Run: the server waits for this scan when it stops,
+				// so the database is never closed under it.
+				if err := app.Scanner.Start(serveCtx, ""); err != nil && serveCtx.Err() == nil {
+					s.Log.Warn("scan after settings change", "err", err)
+				}
 			}
 		},
 		OnSetup: func(link string) {

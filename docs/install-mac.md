@@ -9,9 +9,8 @@ don't need Terminal or a configuration file.
 - A Mac with macOS 13 Ventura or later (Apple silicon or Intel).
 - The folder that holds your books, comics or Calibre library. It can be on an
   external drive or a network share.
-- To read on a phone or tablet: the **Skrivist Books** app
-  ([Google Play](https://play.google.com/store/apps/details?id=ist.skriv.books);
-  the App Store version is in review) or the Skrivist web readers.
+- To read on a phone or tablet: the **Skrivist Books** or **Skrivist Comics** app
+  for iPhone, iPad or Android.
 
 ## 1. Download
 
@@ -70,13 +69,13 @@ reading meanwhile.
 ## 5. Read on your phone or tablet
 
 1. In Armarium's Settings, **Who can read** must be **Devices at home**.
-2. Install Skrivist Books on the phone. The phone must be on the same Wi-Fi as
-   the Mac.
+2. Install Skrivist Books or Skrivist Comics on the phone. The phone must be on
+   the same Wi-Fi as the Mac.
 3. Click the book icon in the menu bar and choose **Pair a phone…**.
-4. Pick the device, then click **Skrivist Books app (iPhone, iPad, Android)**. A
-   QR code appears.
-5. In Skrivist Books on the phone, tap **Add library**, then **Scan QR code**, and
-   point it at the QR code.
+4. Pick the device, then click **Skrivist Books** or **Skrivist Comics**. A QR
+   code appears.
+5. In the app on the phone, tap **Add library**, then **Scan QR code**, and point
+   it at the QR code.
 
 The phone can read whenever the Mac is awake and Armarium is running. To keep the
 Mac from sleeping while it's plugged in, look in System Settings → Displays →
@@ -91,8 +90,7 @@ same, reserve it for the Mac in your router's settings ("DHCP reservation").
 
 [Tailscale](https://tailscale.com/) is a free private network that connects
 your own devices wherever they are. With it, your phone can read from the Mac
-when you're away from home, over a secure HTTPS address, and the Skrivist web
-readers (books.skriv.ist and comics.skriv.ist) can use it too.
+when you're away from home, over a secure HTTPS address.
 
 1. Install Tailscale on the Mac and on the phone, and sign in to the same account
    on both.

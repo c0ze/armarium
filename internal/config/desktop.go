@@ -18,12 +18,10 @@ import (
 	"github.com/c0ze/armarium/internal/tailscale"
 )
 
-// SkrivistOrigins are the Skrivist Books and Comics readers: the hosted web
-// apps and the macOS and Windows desktop apps. A managed config always
-// allows exactly these.
+// SkrivistOrigins are the Skrivist Books and Comics apps for macOS and
+// Windows, which load Armarium from a webview. The phone apps are native
+// clients and send no Origin. A managed config always allows exactly these.
 var SkrivistOrigins = []string{
-	"https://comics.skriv.ist",
-	"https://books.skriv.ist",
 	"tauri://localhost",
 	"http://tauri.localhost",
 	"https://tauri.localhost",

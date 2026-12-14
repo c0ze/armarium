@@ -6,11 +6,11 @@
   let { id, hasCover, title, byline = '', format = '', natural = false }: {
     id: number; hasCover: boolean; title: string; byline?: string; format?: string; natural?: boolean;
   } = $props();
-  let broken = $state(false);
+  let brokenFor = $state<number | null>(null);
 </script>
 
-{#if hasCover && !broken}
-  <img class="cover" class:natural src={coverUrl(id)} alt="" loading="lazy" decoding="async" onerror={() => (broken = true)} />
+{#if hasCover && brokenFor !== id}
+  <img class="cover" class:natural src={coverUrl(id)} alt="" loading="lazy" decoding="async" onerror={() => (brokenFor = id)} />
 {:else}
   <div class="plate" aria-hidden="true">
     <span class="t">{title}</span>

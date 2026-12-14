@@ -76,15 +76,24 @@ func (s *Service) Path(id, version int64, src func() (io.ReadCloser, error)) (st
 	if err := os.WriteFile(tmp, thumb, 0o644); err != nil {
 		return "", err
 	}
-	return p, os.Rename(tmp, p)
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return p, nil
 }
+
+// maxDim matches JPEG's 16-bit dimension limit and guards against tall strip
+// images that pass the pixel cap but still allocate huge destination buffers.
+const maxDim = 65535
 
 func (s *Service) thumbnail(b []byte) ([]byte, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
 	if err != nil {
 		return nil, ErrNoCover // AVIF, JXL and broken images get no thumbnail
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > s.MaxPixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxDim || cfg.Height > maxDim ||
+		int64(cfg.Width)*int64(cfg.Height) > s.MaxPixels {
 		return nil, ErrNoCover
 	}
 	s.gen.Lock()
@@ -97,6 +106,9 @@ func (s *Service) thumbnail(b []byte) ([]byte, error) {
 	if w > width {
 		h = h * width / w
 		w = width
+	}
+	if h > maxDim {
+		return nil, ErrNoCover
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, max(h, 1)))
 	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)

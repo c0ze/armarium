@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"golang.org/x/net/html/charset"
 )
 
 var xml11 = regexp.MustCompile(`^(\s*<\?xml\s+version\s*=\s*["'])1\.1`)
@@ -93,7 +95,7 @@ func parseEPUB(f *os.File, lim Limits) (*EPUB, error) {
 		} `xml:"rootfiles>rootfile"`
 	}
 	if err := e.decodeXML("META-INF/container.xml", &container); err == nil && len(container.Rootfiles) > 0 {
-		e.OPFPath = path.Clean(container.Rootfiles[0].FullPath)
+		e.OPFPath = strings.TrimPrefix(path.Clean(container.Rootfiles[0].FullPath), "/")
 	} else if e.OPFPath = firstOPF(zr.File); e.OPFPath == "" {
 		return nil, ErrBadEPUB
 	}
@@ -141,7 +143,7 @@ func (e *EPUB) fill(opf *opfDoc) {
 		e.Manifest = append(e.Manifest, ManifestItem{ID: it.ID, Href: p, MediaType: it.MediaType, Properties: it.Properties})
 		ids[it.ID] = idx
 		e.byPath[p] = idx
-		if (it.ID == coverID || hasProp(it.Properties, "cover-image")) && strings.HasPrefix(it.MediaType, "image/") {
+		if (it.ID == coverID || hasProp(it.Properties, "cover-image")) && isRasterImage(it.MediaType) {
 			e.Cover = idx
 		}
 	}
@@ -153,7 +155,7 @@ func (e *EPUB) fill(opf *opfDoc) {
 	e.RTL = opf.Spine.Direction == "rtl"
 	if e.Cover < 0 { // undeclared cover: an image named like one, as Calibre guesses
 		for i, m := range e.Manifest {
-			if strings.HasPrefix(m.MediaType, "image/") &&
+			if isRasterImage(m.MediaType) &&
 				(strings.Contains(strings.ToLower(m.ID), "cover") || strings.Contains(strings.ToLower(path.Base(m.Href)), "cover")) {
 				e.Cover = i
 				break
@@ -253,6 +255,11 @@ func (e *EPUB) ReadEntry(idx int, max int64) ([]byte, error) {
 	return b, err
 }
 
+func isRasterImage(mediaType string) bool {
+	t := strings.ToLower(strings.TrimSpace(mediaType))
+	return strings.HasPrefix(t, "image/") && t != "image/svg+xml"
+}
+
 func (e *EPUB) decodeXML(name string, v any) error {
 	zf := e.files[name]
 	if zf == nil {
@@ -271,7 +278,12 @@ func (e *EPUB) decodeXML(name string, v any) error {
 	b = xml11.ReplaceAll(b, []byte(`${1}1.0`))
 	d := xml.NewDecoder(bytes.NewReader(b))
 	d.Strict = false
-	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
+	d.CharsetReader = func(label string, r io.Reader) (io.Reader, error) {
+		if dec, err := charset.NewReaderLabel(label, r); err == nil {
+			return dec, nil
+		}
+		return r, nil
+	}
 	return d.Decode(v)
 }
 

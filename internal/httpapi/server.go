@@ -28,27 +28,32 @@ type Server struct {
 	// SetupCode opens first-run setup while no owner password exists.
 	SetupCode string
 
-	limits  formats.Limits
-	comics  *formats.Cache[formats.Container]
-	books   *formats.Cache[*formats.EPUB]
-	sem     chan struct{} // bounds concurrent archive reads
-	wait    time.Duration // how long a request waits for a slot before 503
-	logins  *loginLimiter
-	proxies []netip.Prefix // trusted_proxies
+	limits   formats.Limits
+	comics   *formats.Cache[formats.Container]
+	books    *formats.Cache[*formats.EPUB]
+	sem      chan struct{} // bounds concurrent archive reads
+	wait     time.Duration // how long a request waits for a slot before 503
+	logins   *loginLimiter
+	proxies  []netip.Prefix // trusted_proxies
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
 	// scanning reports a running scan; tests replace it.
 	scanning func() bool
 }
 
 func New(cfg config.Config, st *store.Store, sc *scan.Scanner, cv *covers.Service, ui fs.FS, log *slog.Logger) *Server {
+	bgCtx, bgCancel := context.WithCancel(context.Background())
 	s := &Server{
 		Cfg: cfg, Store: st, Scanner: sc, Covers: cv, UI: ui, Log: log,
-		limits:  formats.Limits{MaxEntryBytes: cfg.Limits.MaxEntryBytes, MaxEntries: cfg.Limits.MaxEntries},
-		comics:  formats.NewCache[formats.Container](8),
-		books:   formats.NewCache[*formats.EPUB](4),
-		sem:     make(chan struct{}, cfg.Limits.MaxOpenArchives),
-		logins:  newLoginLimiter(),
-		wait:    10 * time.Second,
-		proxies: cfg.ProxyPrefixes(),
+		limits:   formats.Limits{MaxEntryBytes: cfg.Limits.MaxEntryBytes, MaxEntries: cfg.Limits.MaxEntries},
+		comics:   formats.NewCache[formats.Container](8),
+		books:    formats.NewCache[*formats.EPUB](4),
+		sem:      make(chan struct{}, cfg.Limits.MaxOpenArchives),
+		logins:   newLoginLimiter(),
+		wait:     10 * time.Second,
+		proxies:  cfg.ProxyPrefixes(),
+		bgCtx:    bgCtx,
+		bgCancel: bgCancel,
 	}
 	s.scanning = func() bool { return false }
 	if sc != nil {
@@ -151,10 +156,19 @@ func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 	go func() { errc <- srv.Serve(ln) }()
 	select {
 	case err := <-errc:
+		s.bgCancel()
+		if s.Scanner != nil {
+			s.Scanner.Close()
+		}
 		return err
 	case <-ctx.Done():
+		s.bgCancel()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return srv.Shutdown(shutdown)
+		err := srv.Shutdown(shutdown)
+		if s.Scanner != nil {
+			s.Scanner.Close()
+		}
+		return err
 	}
 }

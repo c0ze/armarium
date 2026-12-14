@@ -18,7 +18,8 @@ func (s *Server) ui() http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/opds/") || strings.HasPrefix(r.URL.Path, "/read/") {
+		if strings.HasPrefix(r.URL.Path, "/opds/") || r.URL.Path == "/read" || strings.HasPrefix(r.URL.Path, "/read/") ||
+			r.URL.Path == "/kosync" || strings.HasPrefix(r.URL.Path, "/kosync/") {
 			writeError(w, http.StatusNotFound, "not found")
 			return
 		}

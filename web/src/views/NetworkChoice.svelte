@@ -36,7 +36,7 @@
     <input type="radio" name="network" value="home" bind:group={network} />
     <span>
       <strong>Devices at home</strong>
-      <span class="muted">Phones and tablets on the same Wi-Fi can read too, with the Skrivist Books app.</span>
+      <span class="muted">Phones and tablets on the same Wi-Fi can read too, with the Skrivist apps.</span>
       {#if windows && network === 'home'}
         <span class="note">Windows may ask whether to allow Armarium on networks. Choose Allow.</span>
       {/if}
@@ -47,8 +47,7 @@
     <span>
       <strong>Also from anywhere, with Tailscale</strong>
       <span class="muted">
-        A private HTTPS address on your Tailscale network{status?.name ? ` (${status.name})` : ''}. Works away from home,
-        and the Skrivist web readers can use it too.
+        A private HTTPS address on your Tailscale network{status?.name ? ` (${status.name})` : ''}. Works away from home.
       </span>
       {#if tailscaleProblem}<span class="note">{tailscaleProblem}</span>{/if}
     </span>
