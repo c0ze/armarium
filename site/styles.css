@@ -352,7 +352,7 @@ p code { background: var(--code-inline-bg); padding: .08em .3em; border-radius: 
 .reader-card.comics { background: var(--comics-fill); color: var(--cream-warm); }
 .corner-ribbon { position: absolute; top: 0; right: 24px; width: 24px; height: 90px; background: var(--cream); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 88%, 0 100%); }
 .reader-card .overline { color: inherit; font-size: 13px; padding-right: 48px; }
-.reader-card h3 { margin-top: 14px; font-size: clamp(34px, 3vw, 44px); line-height: 1.15; }
+.reader-card h3 { margin-top: 14px; padding-right: 48px; font-size: clamp(34px, 3vw, 44px); line-height: 1.15; }
 .reader-card > p:not(.overline) { margin-top: 18px; max-width: 460px; font-size: 16px; line-height: 1.6; }
 .reader-tags { display: flex; flex-wrap: wrap; font: 400 13px/1.6 var(--mono); }
 .reader-tags span + span::before { content: "\00B7"; margin-inline: .6em; }
@@ -416,12 +416,12 @@ p code { background: var(--code-inline-bg); padding: .08em .3em; border-radius: 
   .wide { width: var(--wrap); }
   .ribbon { left: 0; height: 56px; }
   .hero { padding-top: 104px; gap: 40px; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); }
-}
-@media (max-width: 1100px) {
   .header-inner { flex-wrap: wrap; gap: 10px 24px; padding-block: 18px 14px; }
   .header-controls { margin-left: auto; }
   .site-nav { order: 3; width: 100%; margin-left: 0; gap: 8px 26px; flex-wrap: wrap; }
   .site-nav a { font-size: 14px; }
+}
+@media (max-width: 1100px) {
   .section { padding-block: 96px; }
   .cards { gap: 20px; }
   .card { padding-inline: 20px; }
