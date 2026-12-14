@@ -20,10 +20,10 @@ import (
 // Host is the desktop app around the server. A server started from the
 // command line has none, and its Settings are read-only.
 type Host interface {
-	// Apply checks ch, writes the managed config, renames and removes
-	// libraries in the database, and restarts the server on the new config
-	// once the response is sent. An error means nothing changed; its text is
-	// shown to the owner.
+	// Apply checks ch, writes the managed config and restarts the server on
+	// it once the response is sent; the restart renames and removes the
+	// libraries in the database after it has the port. An error means
+	// nothing changed; its text is shown to the owner.
 	Apply(ctx context.Context, ch Change) error
 	// ChooseFolder shows the system's folder dialog on this computer.
 	ChooseFolder(ctx context.Context) (string, error)
