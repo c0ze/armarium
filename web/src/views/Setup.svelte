@@ -131,6 +131,9 @@
       <p class="muted">Log in with the owner password.</p>
       <a class="button" href="/login">Log in</a>
     </section>
+  {:else if phase === 'loading' && error}
+    <p class="error" role="alert">{error}</p>
+    <button onclick={() => location.reload()}>Try again</button>
   {:else if phase === 'loading'}
     <p class="muted">Opening setup…</p>
   {:else if phase === 'starting'}
