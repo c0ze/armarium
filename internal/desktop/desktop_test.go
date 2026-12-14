@@ -430,3 +430,17 @@ func TestApplyRefusesTailscaleWithoutOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyKeepsConfigPasswordHash(t *testing.T) {
+	h := start(t)
+	b, _ := os.ReadFile(h.s.Paths.Config)
+	header, rest, _ := strings.Cut(string(b), "\n\n")
+	edited := header + "\n\npassword_hash = \"$argon2id$from-file\"\n" + rest
+	if err := os.WriteFile(h.s.Paths.Config, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: h.s.DefaultPort}})
+	if c, err := config.Load(h.s.Paths.Config); err != nil || c.PasswordHash != "$argon2id$from-file" {
+		t.Fatalf("password_hash after a save: %q, %v", c.PasswordHash, err)
+	}
+}

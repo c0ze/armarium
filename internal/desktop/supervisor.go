@@ -80,7 +80,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		if port == 0 {
 			port = config.DefaultPort
 		}
-		if err := config.WriteManaged(s.Paths.Config, config.Settings{Network: "local", Port: port}, s.Paths.Data); err != nil {
+		if err := config.WriteManaged(s.Paths.Config, config.Settings{Network: "local", Port: port}, s.Paths.Data, ""); err != nil {
 			return err
 		}
 	}
@@ -269,7 +269,11 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 	old := app.Cfg
 	candidate := s.Paths.Config + ".new"
 	defer os.Remove(candidate)
-	if err := config.WriteManaged(candidate, ch.Settings, s.Paths.Data); err != nil {
+	hash, err := config.FilePasswordHash(s.Paths.Config)
+	if err != nil {
+		return err
+	}
+	if err := config.WriteManaged(candidate, ch.Settings, s.Paths.Data, hash); err != nil {
 		return err
 	}
 	next, err := config.Load(candidate)
