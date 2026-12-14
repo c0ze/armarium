@@ -130,7 +130,7 @@ func TestDeriveRejectsUnknownNetwork(t *testing.T) {
 func TestDeriveHomeFollowsAddressChange(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "armarium.toml")
-	if err := WriteManaged(p, Settings{Network: "home", Port: 8580}, filepath.Join(dir, "data")); err != nil {
+	if err := WriteManaged(p, Settings{Network: "home", Port: 8580}, filepath.Join(dir, "data"), ""); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(p)
@@ -166,7 +166,7 @@ func TestWriteManagedRoundTrip(t *testing.T) {
 		Network:   "home", Tailscale: true, Port: 8581,
 		PublicURL: "https://books.example.com", ExtraHosts: []string{"books.example.com"},
 	}
-	if err := WriteManaged(p, in, filepath.Join(dir, "data")); err != nil {
+	if err := WriteManaged(p, in, filepath.Join(dir, "data"), ""); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(p)
@@ -196,13 +196,13 @@ func TestWriteManagedKeepsOldFileOnFailure(t *testing.T) {
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "armarium.toml")
-	if err := WriteManaged(p, Settings{Network: "local"}, dir); err != nil {
+	if err := WriteManaged(p, Settings{Network: "local"}, dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := os.ReadFile(p)
 	os.Chmod(dir, 0o500)
 	defer os.Chmod(dir, 0o700)
-	if err := WriteManaged(p, Settings{Network: "home"}, dir); err == nil {
+	if err := WriteManaged(p, Settings{Network: "home"}, dir, ""); err == nil {
 		t.Fatal("write into a read-only directory succeeded")
 	}
 	if after, _ := os.ReadFile(p); string(after) != string(before) {

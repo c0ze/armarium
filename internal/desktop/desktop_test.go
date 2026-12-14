@@ -344,3 +344,103 @@ func TestApplyScansNewLibraryAfterRestart(t *testing.T) {
 	}
 	t.Fatal("the new library was not scanned after the restart")
 }
+
+func TestApplyRollbackUndoesLibraryChanges(t *testing.T) {
+	h := start(t)
+	comics := comicsFolder(t)
+	s := config.Settings{Network: "local", Port: h.s.DefaultPort, Libraries: []config.Library{{Name: "Comics", Root: comics, Kind: "comics"}}}
+	h.apply(httpapi.Change{Settings: s})
+	h.items()
+	newPort := freePort(t)
+	var squatter net.Listener
+	h.s.beforeReload = func() { squatter, _ = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", newPort)) }
+	defer func() {
+		if squatter != nil {
+			squatter.Close()
+		}
+	}()
+	// A rename and a new library on a port that is taken at the restart.
+	next := s
+	next.Port = newPort
+	next.Libraries = []config.Library{{Name: "Graphic novels", Root: comics, Kind: "comics"}, {Name: "More", Root: comicsFolder(t), Kind: "comics"}}
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: next, Renames: map[string]string{"Comics": "Graphic novels"}}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.waitFrom(n, func(st State) bool { return st.Running || st.Err != "" })
+	if !st.Running || !strings.Contains(st.Err, "in use") {
+		t.Fatalf("the old settings did not start again: %+v", st)
+	}
+	if got := h.items(); got["Comics"] != 2 || len(got) != 1 {
+		t.Fatalf("after rollback %v", got)
+	}
+}
+
+func TestApplyDuplicateRemovalAndPendingRestart(t *testing.T) {
+	h := start(t)
+	comics := comicsFolder(t)
+	s := config.Settings{Network: "local", Port: h.s.DefaultPort, Libraries: []config.Library{{Name: "Comics", Root: comics, Kind: "comics"}}}
+	h.apply(httpapi.Change{Settings: s})
+	h.items()
+	s.Libraries = nil
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: s, Removals: []string{"Comics", "Comics"}}); err != nil {
+		t.Fatal(err)
+	}
+	// A second save before the restart would race the first one's config.
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: s}); err == nil {
+		t.Fatal("a second Apply before the restart was accepted")
+	}
+	h.waitFrom(n, func(st State) bool { return !st.Running })
+	h.waitFrom(n, func(st State) bool { return st.Running })
+	if got := h.items(); len(got) != 0 {
+		t.Fatalf("after removal %v", got)
+	}
+}
+
+// fakeTailscale puts a tailscale command on PATH that answers `serve status`
+// with status and logs every call.
+func fakeTailscale(t *testing.T, status string) func() string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\nif [ \"$1 $2\" = \"serve status\" ]; then " + status + "; fi\n"
+	if err := os.WriteFile(filepath.Join(dir, "tailscale"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return func() string { b, _ := os.ReadFile(calls); return string(b) }
+}
+
+func TestApplyRefusesTailscaleWithoutOwnership(t *testing.T) {
+	h := start(t)
+	foreign := `echo '{"Web":{"m.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:1"}}}}}'`
+	for name, status := range map[string]string{"status fails": "exit 1", "foreign root": foreign} {
+		calls := fakeTailscale(t, status)
+		// Enabling Tailscale together with a port change.
+		err := h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "local", Port: freePort(t), Tailscale: true}})
+		if err == nil {
+			t.Fatalf("%s: apply accepted", name)
+		}
+		if c := calls(); strings.Contains(c, "--bg") {
+			t.Fatalf("%s: serve was changed: %s", name, c)
+		}
+	}
+}
+
+func TestApplyKeepsConfigPasswordHash(t *testing.T) {
+	h := start(t)
+	b, _ := os.ReadFile(h.s.Paths.Config)
+	header, rest, _ := strings.Cut(string(b), "\n\n")
+	edited := header + "\n\npassword_hash = \"$argon2id$from-file\"\n" + rest
+	if err := os.WriteFile(h.s.Paths.Config, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: h.s.DefaultPort}})
+	if c, err := config.Load(h.s.Paths.Config); err != nil || c.PasswordHash != "$argon2id$from-file" {
+		t.Fatalf("password_hash after a save: %q, %v", c.PasswordHash, err)
+	}
+}
