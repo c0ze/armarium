@@ -82,7 +82,7 @@ func (s *Server) finishSetup(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		s.startSession(w, r)
+		s.startSession(w, r, hash)
 	}
 	if body.Settings != nil && s.editable() {
 		s.applyChange(w, r, Change{Settings: *body.Settings, StartAtLogin: body.StartAtLogin}, finish)
