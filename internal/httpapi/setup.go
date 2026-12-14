@@ -72,17 +72,30 @@ func (s *Server) finishSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "use at least 8 characters")
 		return
 	}
+	hash, err := hashPassword(body.Password)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// One finish at a time: a second one admitted by the gate while the first
+	// was applying settings finds the password set and changes nothing.
+	s.finishing.Lock()
+	defer s.finishing.Unlock()
+	current, _, err := s.passwordHash(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if current != "" {
+		writeError(w, http.StatusGone, "Armarium is already set up")
+		return
+	}
 	finish := func() {
-		hash, err := hashPassword(body.Password)
-		if err != nil {
+		if err := s.Store.SetOwnerPasswordIf(r.Context(), "", hash); err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		if err := s.Store.SetOwnerPassword(r.Context(), hash); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		s.startSession(w, r)
+		s.startSession(w, r, hash)
 	}
 	if body.Settings != nil && s.editable() {
 		s.applyChange(w, r, Change{Settings: *body.Settings, StartAtLogin: body.StartAtLogin}, finish)

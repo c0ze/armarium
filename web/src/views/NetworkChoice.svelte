@@ -18,8 +18,10 @@
           ? "Tailscale is installed but isn't running or isn't logged in."
           : '',
   );
+  // Only a lasting problem turns the choice off: Tailscale stopped or logged
+  // out for a moment must not change the saved preference.
   $effect(() => {
-    if (tailscaleProblem && tailscale && !status?.serving) tailscale = false;
+    if (tailscale && !status?.serving && (!status?.available || status.conflict)) tailscale = false;
   });
 </script>
 
@@ -43,7 +45,7 @@
     </span>
   </label>
   <label class="choice" class:on={tailscale} class:off={!!tailscaleProblem}>
-    <input type="checkbox" bind:checked={tailscale} disabled={!!tailscaleProblem} />
+    <input type="checkbox" bind:checked={tailscale} disabled={!!tailscaleProblem && !tailscale} />
     <span>
       <strong>Also from anywhere, with Tailscale</strong>
       <span class="muted">

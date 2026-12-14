@@ -67,7 +67,7 @@
       const { renames, removals } = libraryChanges(original, libs, removed);
       const { reloadUrl } = await api.saveSettings({ settings, renames, removals });
       restarting = true;
-      const target = new URL(reloadUrl);
+      const target = new URL(reloadUrl, location.href);
       const healthy = async () => (await fetch('/healthz', { cache: 'no-store' })).ok;
       if (target.origin === location.origin) {
         await waitForRestart(healthy);

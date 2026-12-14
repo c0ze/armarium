@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/c0ze/armarium/internal/config"
@@ -39,6 +40,8 @@ type Server struct {
 	bgCancel context.CancelFunc
 	// scanning reports a running scan; tests replace it.
 	scanning func() bool
+	// finishing serializes setup finishes, settings included.
+	finishing sync.Mutex
 }
 
 func New(cfg config.Config, st *store.Store, sc *scan.Scanner, cv *covers.Service, ui fs.FS, log *slog.Logger) *Server {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/c0ze/armarium/internal/auth"
 	"github.com/c0ze/armarium/internal/config"
@@ -118,4 +119,30 @@ func TestChangePasswordCSRF(t *testing.T) {
 	if w := e.do(req{method: "PUT", path: "/api/password", body: body, origin: "https://armarium.test", token: e.token}); w.Code != 403 {
 		t.Fatalf("token: %d", w.Code)
 	}
+}
+
+func TestLoginDuringPasswordResetGetsNoSession(t *testing.T) {
+	e := newEnvWith(t, noConfigPassword)
+	storePassword(t, e, "old secret")
+	// Hold the password check so the login has read the old hash and waits.
+	e.srv.logins.checking.Lock()
+	codes := make(chan int)
+	go func() { codes <- loginWith(e, "old secret") }()
+	time.Sleep(100 * time.Millisecond)
+	storePassword(t, e, "new secret")
+	e.srv.logins.checking.Unlock()
+	if c := <-codes; c != 409 {
+		t.Fatalf("login with the replaced password: %d, want 409", c)
+	}
+	if n := sessionCount(t, e); n != 0 {
+		t.Fatalf("%d sessions after the reset", n)
+	}
+}
+
+func sessionCount(t *testing.T, e *env) (n int) {
+	t.Helper()
+	if err := e.srv.Store.DB.QueryRow("SELECT COUNT(*) FROM session").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

@@ -66,7 +66,7 @@ func TestSettingsPutAppliesChange(t *testing.T) {
 	yes := true
 	ch := Change{Settings: s, Renames: map[string]string{"Comics": "Graphic novels"}, StartAtLogin: &yes}
 	w = e.do(req{method: "PUT", path: "/api/settings", body: changeJSON(t, ch), origin: "https://armarium.test", cookie: true})
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"reloadUrl":"http://127.0.0.1:8580/settings"`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"reloadUrl":"/settings"`) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	got, ok := h.last()
@@ -233,5 +233,26 @@ func TestFolderDialogNeedsHost(t *testing.T) {
 	e.h = e.srv.Handler()
 	if c := chooseFolder(e, req{host: "localhost:8580", remote: "127.0.0.1:5000"}); c != 403 {
 		t.Fatalf("without the desktop app: %d", c)
+	}
+}
+
+func TestSettingsReloadURLKeepsTheAddressInUse(t *testing.T) {
+	e, _ := managedEnv(t)
+	for _, c := range []struct {
+		host string
+		port int
+		want string
+	}{
+		{"armarium.test:8580", 8580, "/settings"},                          // a phone on the same port
+		{"armarium.test:8580", 8600, "http://armarium.test:8600/settings"}, // that phone, new port
+		{"armarium.test", 8600, "/settings"},                               // tailscale serve follows the port
+		{"127.0.0.1:8580", 8600, "http://127.0.0.1:8600/settings"},
+	} {
+		s := e.srv.Cfg.Settings()
+		s.Port = c.port
+		w := e.do(req{method: "PUT", path: "/api/settings", host: c.host, body: changeJSON(t, Change{Settings: s}), origin: "http://" + c.host, cookie: true})
+		if got := decode[map[string]string](t, w)["reloadUrl"]; got != c.want {
+			t.Errorf("%s to port %d: %d %q, want %q", c.host, c.port, w.Code, got, c.want)
+		}
 	}
 }

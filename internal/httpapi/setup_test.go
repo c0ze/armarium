@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/c0ze/armarium/internal/config"
 )
@@ -174,3 +175,28 @@ func TestSetupFolderRoutesNeedCode(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+func TestConcurrentSetupFinishesSetOnePassword(t *testing.T) {
+	e, h := setupEnv(t, true)
+	h.entered, h.release = make(chan struct{}), make(chan struct{})
+	body := func(pw string) string {
+		return `{"password":"` + pw + `","settings":{"libraries":[],"network":"local","port":8580}}`
+	}
+	codes := make(chan int, 2)
+	go func() { codes <- e.do(setupReq("POST", "/api/setup/finish", body("first password"), setupCode)).Code }()
+	<-h.entered // the first finish is inside Apply
+	go func() {
+		for range h.entered {
+		}
+	}() // a second Apply must fail the test, not hang it
+	go func() { codes <- e.do(setupReq("POST", "/api/setup/finish", body("second password"), setupCode)).Code }()
+	time.Sleep(100 * time.Millisecond) // the second one is admitted and waiting
+	close(h.release)
+	got := []int{<-codes, <-codes}
+	if !(got[0] == 200 && got[1] == 410 || got[0] == 410 && got[1] == 200) {
+		t.Fatalf("finishes answered %v, want one 200 and one 410", got)
+	}
+	if c := loginWith(e, "first password"); c != 200 {
+		t.Fatalf("the first password no longer works: %d", c)
+	}
+}

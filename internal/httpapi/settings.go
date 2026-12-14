@@ -116,7 +116,14 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		if port == 0 {
 			port = config.DefaultPort
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"reloadUrl": "http://127.0.0.1:" + strconv.Itoa(port) + "/settings"})
+		// Reload where this browser reached Armarium: the same address, or
+		// the new port when its address names the old one. A port-less
+		// address (tailscale serve, a proxy) follows the server by itself.
+		reload := "/settings"
+		if host, p, err := net.SplitHostPort(r.Host); err == nil && p != strconv.Itoa(port) && p == strconv.Itoa(s.Cfg.Settings().Port) {
+			reload = "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/settings"
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"reloadUrl": reload})
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/c0ze/armarium/internal/auth"
 	"github.com/c0ze/armarium/internal/scan"
+	"github.com/c0ze/armarium/internal/store"
 )
 
 const sessionTTL = 30 * 24 * time.Hour
@@ -51,7 +52,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	hash, _, err := s.passwordHash(r.Context())
+	hash, fromConfig, err := s.passwordHash(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -63,7 +64,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !s.checkPassword(w, r, hash, body.Password) {
 		return
 	}
-	s.startSession(w, r)
+	if fromConfig {
+		hash = "" // only a restart replaces it, and the start-up check ends sessions
+	}
+	s.startSession(w, r, hash)
 }
 
 // checkPassword counts the attempt against the login limits, then checks it.
@@ -84,11 +88,28 @@ func (s *Server) checkPassword(w http.ResponseWriter, r *http.Request, hash, pas
 	return ok
 }
 
-// startSession logs the owner in with a new session cookie.
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request) {
+// passwordChanged answers a request that checked a password replaced
+// while it ran.
+func (s *Server) passwordChanged(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, store.ErrPasswordChanged) {
+		writeError(w, http.StatusConflict, "The password was just changed. Sign in again.")
+		return
+	}
+	s.fail(w, r, err)
+}
+
+// startSession logs the owner in with a new session cookie, unless the
+// stored password checked (passwordHash, "" for none) was replaced since.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, passwordHash string) {
 	secret := auth.NewSecret()
-	if err := s.Store.AddSession(r.Context(), auth.Digest(secret), sessionTTL); err != nil {
-		s.fail(w, r, err)
+	var err error
+	if passwordHash == "" {
+		err = s.Store.AddSession(r.Context(), auth.Digest(secret), sessionTTL)
+	} else {
+		err = s.Store.AddSessionFor(r.Context(), auth.Digest(secret), sessionTTL, passwordHash)
+	}
+	if err != nil {
+		s.passwordChanged(w, r, err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -134,11 +155,11 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.Store.SetOwnerPassword(r.Context(), newHash); err != nil {
-		s.fail(w, r, err)
+	if err := s.Store.SetOwnerPasswordIf(r.Context(), hash, newHash); err != nil {
+		s.passwordChanged(w, r, err)
 		return
 	}
-	s.startSession(w, r)
+	s.startSession(w, r, newHash)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
