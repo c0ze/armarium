@@ -66,6 +66,7 @@ type pending struct {
 	renames     map[string]string
 	removals    []string
 	tsOff, tsOn bool
+	tsOldPort   int
 }
 
 // Run serves until ctx is cancelled. The first run writes a managed config
@@ -163,7 +164,7 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 			s.mu.Unlock()
 			s.setState(State{Running: true, URL: url, Err: msg})
 			if p != nil {
-				go s.updateTailscale(serveCtx, p.tsOff, p.tsOn, port(cfg))
+				go s.updateTailscale(serveCtx, p.tsOff, p.tsOn, p.tsOldPort, port(cfg))
 			}
 			if scan {
 				// Start, not Run: the server waits for this scan when it stops,
@@ -286,15 +287,19 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 	}
 	wasTS := old.Desktop != nil && old.Desktop.Tailscale
 	wantTS := ch.Settings.Tailscale
-	tsOwnedOld := false
+	tsOwnedOld, tsKnown := false, false
 	if wasTS || wantTS {
 		if tailscale.CLI() == "" {
 			if wantTS {
 				return errors.New("Tailscale isn't installed on this computer")
 			}
-		} else if st, err := tailscale.Serve(ctx, target(oldPort)); err == nil {
-			tsOwnedOld = st.Owned
-			if wantTS && st.Conflict != "" && newPort == oldPort {
+		} else {
+			st, err := tailscale.Serve(ctx, target(oldPort))
+			tsOwnedOld, tsKnown = err == nil && st.Owned, err == nil
+			if err != nil && wantTS && (!wasTS || newPort != oldPort) {
+				return errTailscaleUnread
+			}
+			if wantTS && st.Conflict != "" {
 				return errors.New(st.Conflict)
 			}
 		}
@@ -313,9 +318,9 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 	s.mu.Lock()
 	s.previous = prev
 	s.pending = &pending{
-		renames: ch.Renames, removals: ch.Removals,
+		renames: ch.Renames, removals: ch.Removals, tsOldPort: oldPort,
 		tsOff: tsOwnedOld && (!wantTS || newPort != oldPort),
-		tsOn:  wantTS && (!wasTS || newPort != oldPort || !tsOwnedOld),
+		tsOn:  wantTS && tsKnown && (!wasTS || newPort != oldPort || !tsOwnedOld),
 	}
 	s.scanNext = librariesGrew(old.Libraries, next.Libraries)
 	cancel := s.cancelServe
@@ -337,13 +342,28 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 	return nil
 }
 
-func (s *Supervisor) updateTailscale(ctx context.Context, off, on bool, port int) {
+//lint:ignore ST1005 shown to the owner as a sentence
+var errTailscaleUnread = errors.New("Armarium couldn't read Tailscale's serve settings, so it left them alone. Check that Tailscale is running, then save again.")
+
+func (s *Supervisor) updateTailscale(ctx context.Context, off, on bool, oldPort, port int) {
+	msg := ""
+	if off || on {
+		// "/" may have changed since the save: touch it only while it is free or Armarium's.
+		st, err := tailscale.Serve(ctx, target(oldPort))
+		switch {
+		case err != nil:
+			off, on, msg = false, false, errTailscaleUnread.Error()
+		case st.Conflict != "":
+			off, on, msg = false, false, st.Conflict
+		case !st.Owned:
+			off = false
+		}
+	}
 	if off {
 		if err := tailscale.ServeOff(ctx); err != nil {
 			s.Log.Warn("tailscale serve off", "err", err)
 		}
 	}
-	msg := ""
 	if on {
 		if err := tailscale.ServeOn(ctx, target(port)); err != nil {
 			s.Log.Warn("tailscale serve", "err", err)

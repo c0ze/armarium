@@ -397,3 +397,36 @@ func TestApplyDuplicateRemovalAndPendingRestart(t *testing.T) {
 		t.Fatalf("after removal %v", got)
 	}
 }
+
+// fakeTailscale puts a tailscale command on PATH that answers `serve status`
+// with status and logs every call.
+func fakeTailscale(t *testing.T, status string) func() string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\nif [ \"$1 $2\" = \"serve status\" ]; then " + status + "; fi\n"
+	if err := os.WriteFile(filepath.Join(dir, "tailscale"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return func() string { b, _ := os.ReadFile(calls); return string(b) }
+}
+
+func TestApplyRefusesTailscaleWithoutOwnership(t *testing.T) {
+	h := start(t)
+	foreign := `echo '{"Web":{"m.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:1"}}}}}'`
+	for name, status := range map[string]string{"status fails": "exit 1", "foreign root": foreign} {
+		calls := fakeTailscale(t, status)
+		// Enabling Tailscale together with a port change.
+		err := h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "local", Port: freePort(t), Tailscale: true}})
+		if err == nil {
+			t.Fatalf("%s: apply accepted", name)
+		}
+		if c := calls(); strings.Contains(c, "--bg") {
+			t.Fatalf("%s: serve was changed: %s", name, c)
+		}
+	}
+}
