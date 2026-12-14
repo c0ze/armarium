@@ -30,7 +30,8 @@ Books app on an iPhone, iPad or Android device. In the app, tap **Add library �
 Scan QR code** and scan it: the app adds this library's OPDS catalogue with its own
 token. Pick the device (iPhone, Android, iPad or your own name) first: each pairing
 creates its own token, named like `books-iphone-2026-10-04-1532`, so you can tell
-devices apart and revoke one without the others.
+devices apart and revoke one without the others. The Mac and Windows installers
+set `public_url` by themselves in "Devices at home" mode.
 
 - The QR holds a `skrivist-comics://pair#opds=…` or `skrivist-books://pair#opds=…`
   link. Either app takes either link. Skrivist Comics also opens from the phone's
