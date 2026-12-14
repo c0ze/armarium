@@ -12,9 +12,15 @@ type fakeHost struct {
 	err     error
 	folder  string
 	ts      TailscaleStatus
+	// entered, when set, is told when Apply starts; Apply then waits for release.
+	entered, release chan struct{}
 }
 
 func (h *fakeHost) Apply(_ context.Context, ch Change) error {
+	if h.entered != nil {
+		h.entered <- struct{}{}
+		<-h.release
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.err != nil {
