@@ -41,6 +41,9 @@ type ServeOptions struct {
 	// OnSetup is called with the first-run setup link while no owner
 	// password exists; the desktop app opens it in the browser.
 	OnSetup func(url string)
+	// Listener, when set, is used instead of listening on Cfg.Listen: the
+	// desktop app takes the port before it changes the database.
+	Listener net.Listener
 }
 
 // Open opens the data folder and database for cfg. syncLibraries makes every
@@ -109,9 +112,11 @@ func (a *App) Serve(ctx context.Context, opts ServeOptions) error {
 	if hash == "" {
 		srv.SetupCode = httpapi.NewSetupCode()
 	}
-	ln, err := net.Listen("tcp", a.Cfg.Listen)
-	if err != nil {
-		return err
+	ln := opts.Listener
+	if ln == nil {
+		if ln, err = net.Listen("tcp", a.Cfg.Listen); err != nil {
+			return err
+		}
 	}
 	schedCtx, stopSched := context.WithCancel(ctx)
 	var schedDone chan struct{}

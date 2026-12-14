@@ -344,3 +344,56 @@ func TestApplyScansNewLibraryAfterRestart(t *testing.T) {
 	}
 	t.Fatal("the new library was not scanned after the restart")
 }
+
+func TestApplyRollbackUndoesLibraryChanges(t *testing.T) {
+	h := start(t)
+	comics := comicsFolder(t)
+	s := config.Settings{Network: "local", Port: h.s.DefaultPort, Libraries: []config.Library{{Name: "Comics", Root: comics, Kind: "comics"}}}
+	h.apply(httpapi.Change{Settings: s})
+	h.items()
+	newPort := freePort(t)
+	var squatter net.Listener
+	h.s.beforeReload = func() { squatter, _ = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", newPort)) }
+	defer func() {
+		if squatter != nil {
+			squatter.Close()
+		}
+	}()
+	// A rename and a new library on a port that is taken at the restart.
+	next := s
+	next.Port = newPort
+	next.Libraries = []config.Library{{Name: "Graphic novels", Root: comics, Kind: "comics"}, {Name: "More", Root: comicsFolder(t), Kind: "comics"}}
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: next, Renames: map[string]string{"Comics": "Graphic novels"}}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.waitFrom(n, func(st State) bool { return st.Running || st.Err != "" })
+	if !st.Running || !strings.Contains(st.Err, "in use") {
+		t.Fatalf("the old settings did not start again: %+v", st)
+	}
+	if got := h.items(); got["Comics"] != 2 || len(got) != 1 {
+		t.Fatalf("after rollback %v", got)
+	}
+}
+
+func TestApplyDuplicateRemovalAndPendingRestart(t *testing.T) {
+	h := start(t)
+	comics := comicsFolder(t)
+	s := config.Settings{Network: "local", Port: h.s.DefaultPort, Libraries: []config.Library{{Name: "Comics", Root: comics, Kind: "comics"}}}
+	h.apply(httpapi.Change{Settings: s})
+	h.items()
+	s.Libraries = nil
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: s, Removals: []string{"Comics", "Comics"}}); err != nil {
+		t.Fatal(err)
+	}
+	// A second save before the restart would race the first one's config.
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: s}); err == nil {
+		t.Fatal("a second Apply before the restart was accepted")
+	}
+	h.waitFrom(n, func(st State) bool { return !st.Running })
+	h.waitFrom(n, func(st State) bool { return st.Running })
+	if got := h.items(); len(got) != 0 {
+		t.Fatalf("after removal %v", got)
+	}
+}

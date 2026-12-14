@@ -17,6 +17,7 @@ import (
 	"github.com/c0ze/armarium/internal/config"
 	"github.com/c0ze/armarium/internal/httpapi"
 	"github.com/c0ze/armarium/internal/server"
+	"github.com/c0ze/armarium/internal/store"
 	"github.com/c0ze/armarium/internal/tailscale"
 )
 
@@ -47,6 +48,7 @@ type Supervisor struct {
 
 	beforeReload func() // test hook: runs just before a restart
 
+	applyMu     sync.Mutex // one Apply at a time: they share the .new file and the restart
 	mu          sync.Mutex
 	app         *server.App
 	cancelServe context.CancelFunc
@@ -55,6 +57,15 @@ type Supervisor struct {
 	carriedErr  string // shown with the next running state
 	scanNext    bool   // scan once the restarted server is up (a library was added or moved)
 	tsErr       string // why tailscale serve couldn't be set up
+	pending     *pending
+}
+
+// pending is what the restart after an Apply does once it has the port, so a
+// start that fails leaves the database and Tailscale as the old config had them.
+type pending struct {
+	renames     map[string]string
+	removals    []string
+	tsOff, tsOn bool
 }
 
 // Run serves until ctx is cancelled. The first run writes a managed config
@@ -91,6 +102,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			if werr := os.WriteFile(s.Paths.Config, prev, 0o600); werr == nil {
 				s.mu.Lock()
 				s.carriedErr = "Your last change was undone: " + msg
+				s.pending = nil
 				s.mu.Unlock()
 				continue
 			}
@@ -110,10 +122,29 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	app, err := server.Open(cfg, s.Log, true)
+	// Take the port before the database changes: a start that can't listen
+	// must leave the database as the old config expects it.
+	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return false, err
 	}
+	defer ln.Close()
+	s.mu.Lock()
+	p := s.pending
+	s.mu.Unlock()
+	app, err := server.Open(cfg, s.Log, p == nil)
+	if err == nil && p != nil {
+		if err = app.Store.ChangeLibraries(ctx, p.renames, p.removals, storeLibraries(cfg), false); err != nil {
+			app.Close()
+		}
+	}
+	if err != nil {
+		return false, err
+	}
+	// The database matches the new config now: keep it, even if serving fails.
+	s.mu.Lock()
+	s.previous, s.pending = nil, nil
+	s.mu.Unlock()
 	app.Version = s.Version
 	serveCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
@@ -121,8 +152,9 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	s.mu.Unlock()
 	url := "http://127.0.0.1:" + strconv.Itoa(port(cfg))
 	err = app.Serve(serveCtx, server.ServeOptions{
-		UI:   s.UI,
-		Host: s,
+		UI:       s.UI,
+		Host:     s,
+		Listener: ln,
 		Ready: func(string) {
 			started = true
 			s.mu.Lock()
@@ -130,6 +162,9 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 			s.carriedErr, s.scanNext = "", false
 			s.mu.Unlock()
 			s.setState(State{Running: true, URL: url, Err: msg})
+			if p != nil {
+				go s.updateTailscale(serveCtx, p.tsOff, p.tsOn, port(cfg))
+			}
 			if scan {
 				// Start, not Run: the server waits for this scan when it stops,
 				// so the database is never closed under it.
@@ -208,12 +243,25 @@ func librariesGrew(old, next []config.Library) bool {
 	return false
 }
 
+func storeLibraries(c config.Config) []store.Library {
+	libs := make([]store.Library, len(c.Libraries))
+	for i, l := range c.Libraries {
+		libs[i] = store.Library{Name: l.Name, Root: l.Root, Kind: l.Kind}
+	}
+	return libs
+}
+
 func target(port int) string { return "http://127.0.0.1:" + strconv.Itoa(port) }
 
 // Apply implements httpapi.Host: check the change, apply it, then restart.
 func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
 	app := s.current()
-	if app == nil {
+	s.mu.Lock()
+	restarting := s.previous != nil
+	s.mu.Unlock()
+	if app == nil || restarting {
 		//lint:ignore ST1005 Apply's errors are shown to the owner as sentences
 		return errors.New("Armarium is restarting; try again in a moment")
 	}
@@ -251,15 +299,9 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 			}
 		}
 	}
-	for from, to := range ch.Renames {
-		if err := app.Store.RenameLibrary(ctx, from, to); err != nil {
-			return err
-		}
-	}
-	for _, name := range ch.Removals {
-		if _, err := app.Store.RemoveLibrary(ctx, name); err != nil {
-			return err
-		}
+	// Check the whole library change now; the restart makes it once it has the port.
+	if err := app.Store.ChangeLibraries(ctx, ch.Renames, ch.Removals, storeLibraries(next), true); err != nil {
+		return err
 	}
 	prev, err := os.ReadFile(s.Paths.Config)
 	if err != nil {
@@ -270,6 +312,11 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 	}
 	s.mu.Lock()
 	s.previous = prev
+	s.pending = &pending{
+		renames: ch.Renames, removals: ch.Removals,
+		tsOff: tsOwnedOld && (!wantTS || newPort != oldPort),
+		tsOn:  wantTS && (!wasTS || newPort != oldPort || !tsOwnedOld),
+	}
 	s.scanNext = librariesGrew(old.Libraries, next.Libraries)
 	cancel := s.cancelServe
 	s.mu.Unlock()
@@ -278,7 +325,6 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 			s.Log.Warn("start at login", "err", err)
 		}
 	}
-	s.updateTailscale(ctx, tsOwnedOld && (!wantTS || newPort != oldPort), wantTS && (!wasTS || newPort != oldPort || !tsOwnedOld), newPort)
 	// Restart once this request's response is on its way.
 	time.AfterFunc(300*time.Millisecond, func() {
 		if s.beforeReload != nil {
