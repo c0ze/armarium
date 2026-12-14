@@ -247,7 +247,8 @@ p code { background: var(--code-inline-bg); padding: .08em .3em; border-radius: 
 .ledger > div { display: grid; align-content: start; gap: 10px; padding: 22px 24px 26px; }
 .ledger > div:first-child { padding-left: 0; }
 .ledger > div + div { border-left: 1px solid var(--rule); }
-.ledger strong { font: 400 clamp(21px, 1.95vw, 28px)/1.2 var(--serif); color: var(--ink); }
+.ledger .overline { overflow-wrap: anywhere; hyphens: auto; }
+.ledger strong { overflow-wrap: anywhere; hyphens: auto; font: 400 clamp(21px, 1.95vw, 28px)/1.2 var(--serif); color: var(--ink); }
 
 /* ===== Section heads ===== */
 .section-index { margin-bottom: 18px; }
@@ -430,7 +431,7 @@ p code { background: var(--code-inline-bg); padding: .08em .3em; border-radius: 
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .cupboard { justify-self: center; max-width: 420px; }
-  .ledger { grid-template-columns: 1fr 1fr; }
+  .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledger > div:nth-child(3) { padding-left: 0; border-left: 0; }
   .ledger > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
   .cards { grid-template-columns: 1fr 1fr; }
