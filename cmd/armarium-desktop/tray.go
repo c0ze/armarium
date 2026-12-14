@@ -43,9 +43,10 @@ func (t *tray) ready(ctx context.Context) {
 	open := systray.AddMenuItem("Open Armarium", "Open your library in the browser")
 	pair := systray.AddMenuItem("Pair a phone…", "Show the QR code for the Skrivist apps")
 	settings := systray.AddMenuItem("Settings…", "Libraries, who can read, password")
+	status := systray.AddMenuItem(statusStarting, "")
+	status.Disable()
 	t.mu.Lock()
-	t.status = systray.AddMenuItem(statusStarting, "")
-	t.status.Disable()
+	t.status = status
 	t.mu.Unlock()
 	systray.AddSeparator()
 	login := systray.AddMenuItemCheckbox("Start at login", "Start Armarium when you log in", false)
@@ -175,10 +176,13 @@ func (t *tray) watchScans(ctx context.Context) {
 	}
 }
 
+// setStatus calls SetTitle without t.mu: on macOS it waits for the main
+// thread, and exit holds the main thread while it takes t.mu.
 func (t *tray) setStatus(s string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.status != nil && !t.exiting {
-		t.status.SetTitle(s)
+	status, exiting := t.status, t.exiting
+	t.mu.Unlock()
+	if status != nil && !exiting {
+		status.SetTitle(s)
 	}
 }
