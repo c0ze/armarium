@@ -92,6 +92,34 @@ func TestSettingsPutRefusesLeftOutLibrary(t *testing.T) {
 	}
 }
 
+func TestSettingsPutRemoveAndAddSameFolder(t *testing.T) {
+	e, h := managedEnv(t)
+	s := e.srv.Cfg.Settings()
+	// "Comics" removed and its folder added back, under a new name and under
+	// the same name: both are a removal plus a new library.
+	for _, name := range []string{"Graphic novels", "Comics"} {
+		s.Libraries[0].Name = name
+		ch := Change{Settings: s, Removals: []string{"Comics"}}
+		w := e.do(req{method: "PUT", path: "/api/settings", body: changeJSON(t, ch), origin: "https://armarium.test", cookie: true})
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		if got, ok := h.last(); !ok || len(got.Renames) != 0 || len(got.Removals) != 1 || got.Settings.Libraries[0].Name != name {
+			t.Fatalf("%s: host got %+v", name, got)
+		}
+	}
+}
+
+func TestSettingsPutErrorsAreSentences(t *testing.T) {
+	e, _ := managedEnv(t)
+	s := e.srv.Cfg.Settings()
+	s.Libraries[1].Name = s.Libraries[0].Name
+	w := e.do(req{method: "PUT", path: "/api/settings", body: changeJSON(t, Change{Settings: s}), origin: "https://armarium.test", cookie: true})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), `Two libraries are called \"Comics\". Give one of them another name.`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestSettingsPutRefusedWhileScanning(t *testing.T) {
 	e, h := managedEnv(t)
 	e.srv.scanning = func() bool { return true }

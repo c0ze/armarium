@@ -18,6 +18,7 @@ import (
 	"github.com/c0ze/armarium/internal/config"
 	"github.com/c0ze/armarium/internal/httpapi"
 	"github.com/c0ze/armarium/internal/scan"
+	"github.com/c0ze/armarium/internal/store"
 	tu "github.com/c0ze/armarium/internal/testutil"
 )
 
@@ -256,6 +257,40 @@ func TestApplyRemovalDeletes(t *testing.T) {
 	h.apply(httpapi.Change{Settings: s, Removals: []string{"Comics"}})
 	if got := h.items(); len(got) != 0 {
 		t.Fatalf("after removal %v", got)
+	}
+}
+
+func TestApplyRemoveAndAddSameFolderScansFresh(t *testing.T) {
+	h := start(t)
+	comics := comicsFolder(t)
+	s := config.Settings{Network: "local", Port: h.s.DefaultPort, Libraries: []config.Library{{Name: "Comics", Root: comics, Kind: "comics"}}}
+	h.apply(httpapi.Change{Settings: s})
+	h.items()
+	old, _, err := h.s.current().Store.Items(context.Background(), store.ItemFilter{Limit: 100})
+	if err != nil || len(old) != 2 {
+		t.Fatalf("items before: %v %v", old, err)
+	}
+	// Removed and added back in one save, under the same name: the old items
+	// go, and the restart scans the folder as a new library.
+	h.apply(httpapi.Change{Settings: s, Removals: []string{"Comics"}})
+	var got []store.Item
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if a := h.s.current(); a != nil {
+			got, _, _ = a.Store.Items(context.Background(), store.ItemFilter{Limit: 100})
+			if len(got) == 2 {
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if len(got) != 2 {
+		t.Fatalf("the folder added back was not scanned after the restart: %v", got)
+	}
+	for _, it := range got {
+		if it.ID == old[0].ID || it.ID == old[1].ID {
+			t.Fatalf("item %d survived the removal", it.ID)
+		}
 	}
 }
 

@@ -147,14 +147,19 @@ func (s *Server) applyChange(w http.ResponseWriter, r *http.Request, ch Change, 
 
 // checkLibraries refuses a change that would leave a library out without
 // saying whether to rename or delete it: the server would refuse to start.
+// A removed library's name may come back in the list: that is a new library
+// (the owner removed one and added its folder again), scanned from scratch.
+// The messages are shown on Settings.
 func checkLibraries(current []config.Library, ch Change) error {
 	names := map[string]bool{}
 	for _, l := range ch.Settings.Libraries {
 		if strings.TrimSpace(l.Name) == "" {
-			return errors.New("every library needs a name")
+			//lint:ignore ST1005 shown on Settings as a sentence
+			return errors.New("Every library needs a name.")
 		}
 		if names[l.Name] {
-			return fmt.Errorf("two libraries are called %q", l.Name)
+			//lint:ignore ST1005 shown on Settings as a sentence
+			return fmt.Errorf("Two libraries are called %q. Give one of them another name.", l.Name)
 		}
 		names[l.Name] = true
 	}
@@ -169,18 +174,17 @@ func checkLibraries(current []config.Library, ch Change) error {
 		renamedTo[to] = true
 	}
 	for _, name := range ch.Removals {
-		if names[name] {
-			return fmt.Errorf("library %q can't be both kept and removed", name)
-		}
 		if _, ok := ch.Renames[name]; ok {
-			return fmt.Errorf("library %q can't be both renamed and removed", name)
+			//lint:ignore ST1005 shown on Settings as a sentence
+			return fmt.Errorf("The library %q can't be renamed and removed in one save. Reload the page and try again.", name)
 		}
 	}
 	for _, l := range current {
 		_, renamed := ch.Renames[l.Name]
 		kept := names[l.Name] && !renamedTo[l.Name]
 		if !kept && !renamed && !slices.Contains(ch.Removals, l.Name) {
-			return fmt.Errorf("library %q was left out: remove it or keep it", l.Name)
+			//lint:ignore ST1005 shown on Settings as a sentence
+			return fmt.Errorf("The library %q is missing from the list. Reload the page and try again.", l.Name)
 		}
 	}
 	return nil
