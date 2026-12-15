@@ -13,6 +13,14 @@ export function pairLink(appLink: string, base: string, secret: string): string 
   return `${appLink}#opds=${encodeURIComponent(catalogue)}`;
 }
 
+/** The catalogue address a pairing link carries: public_url, else this page's
+ * address; the desktop readers on this computer use its own address when the
+ * desktop app sends one, since the LAN address changes with the network. */
+export function pairBase(reader: { desktop?: boolean }, info: { publicUrl: string; localUrl?: string }, origin: string): string {
+  if (reader.desktop && info.localUrl) return info.localUrl;
+  return info.publicUrl || origin;
+}
+
 /** The Skrivist apps' rule for plain http (contracts/pairing/url-policy.json in
  * skrivist-native): only private addresses and names, and only after the user confirms.
  * IPv4 10/8, 172.16/12, 192.168/16, 100.64/10 (Tailscale), 169.254/16, 127/8; IPv6

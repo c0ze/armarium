@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, type PairInfo, type PairReader } from '../lib/api';
-  import { DEVICES, canPair, createPairToken, deviceSlug, isLoopback, pairLink, qrPath, readDeviceChoice } from '../lib/pair';
+  import { DEVICES, canPair, createPairToken, deviceSlug, isLoopback, pairBase, pairLink, qrPath, readDeviceChoice } from '../lib/pair';
 
   let { onchange }: { onchange: () => void | Promise<void> } = $props();
 
@@ -65,7 +65,7 @@
       const { token, secret } = reader.desktop
         ? await createPairToken(reader.id.replace(/-desktop$/, ''), 'desktop', new Date(), api.createToken)
         : await createPairToken(reader.id, deviceSlug(deviceLabel), new Date(), api.createToken);
-      const link = pairLink(reader.url, base, secret);
+      const link = pairLink(reader.url, pairBase(reader, info!, location.origin), secret);
       let qr: Pairing['qr'] = null;
       let qrError = '';
       if (!reader.desktop) {
@@ -155,8 +155,11 @@
       {/if}
       <div class="details">
         {#if pairing.reader.desktop}
-          <p><a href={pairing.link}>Open in {pairing.reader.name}</a>, then press Connect in the app. Or paste the link into its catalogue field.</p>
-          <button onclick={() => copy(pairing!.link)}>{copied ? 'Copied' : 'Copy link'}</button>
+          <div class="actions">
+            <a class="button primary" href={pairing.link}>Open in {pairing.reader.name}</a>
+            <button onclick={() => copy(pairing!.link)}>{copied ? 'Copied' : 'Copy link'}</button>
+          </div>
+          <p>Then press Connect in the app. Or paste the link into its catalogue field.</p>
         {:else}
           <p>In {pairing.reader.name} on {pairing.device}, tap Add library, then Scan QR code, and scan this.</p>
         {/if}
@@ -183,6 +186,7 @@
   .pairing svg { flex: none; width: 264px; height: 264px; max-width: 100%; }
   .details { flex: 1; min-width: 16rem; display: grid; gap: 0.6rem; justify-items: start; }
   .details p { margin: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
   .small { font-size: 12.5px; }
   code { font-size: 12.5px; word-break: break-all; color: var(--text); }
 </style>

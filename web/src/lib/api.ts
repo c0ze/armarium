@@ -156,6 +156,8 @@ export interface PairReader {
 
 export interface PairInfo {
   publicUrl: string;
+  /** This computer's own address, sent only to a page open on the computer running the desktop app. */
+  localUrl?: string;
   readers: PairReader[];
 }
 
