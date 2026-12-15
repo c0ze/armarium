@@ -335,11 +335,11 @@ Dark is the default: with no stored choice the page is night unless the system a
 3. **Ledger:** four facts between hairlines.
 4. **I — The idea:** a dictionary entry (headword in Playfair 700, "AR·MAR·I·UM · NOUN" in small caps from CSS, the italic brass definition), then the story in two columns.
 5. **II — The catalogue:** the six features as library cards on the parchment band: a mono class number 001.1 to 001.6, a red rule, faint blue ruled lines under the text, a punch hole at the foot.
-6. **III — Basic usage:** numbered italic steps beside a dark Plex Mono terminal with traffic-light dots, per install tab; copy buttons sit in the terminal.
-7. **IV — The companion apps:** Books (green) and Comics (vermilion) cards with a cream corner ribbon, then pairing, the OPDS disclosure and the closing call.
+6. **III — Basic usage:** first the downloads (`#download`): a heading, a mono line with the version, release notes and checksums, and four cards (brass top rule, platform in a brass overline, Playfair value, mono detail in `--ink-2`, since `--muted` on `--card` is 4.27:1 at night). Then numbered italic steps beside a dark Plex Mono terminal with traffic-light dots, per install tab; copy buttons sit in the terminal. The Mac or Windows tab has steps only, in one column.
+7. **IV — The companion apps:** Books (green) and Comics (vermilion) cards with a cream corner ribbon and the store note under a hairline, then pairing, the OPDS disclosure and the closing call.
 8. **Footer:** the scope note as a large italic line, then credits and links.
 
-Hairlines (`--rule`) separate sections; section labels read "I — LABEL" with the numeral in brass. Corners are square (2 to 3px). Shadows appear only on the language menu and the copy toast. The breakpoints are 1199, 1100, 900 and 600px.
+Hairlines (`--rule`) separate sections; section labels read "I — LABEL" with the numeral in brass. Corners are square (2 to 3px). Shadows appear only on the language menu and the copy toast. The breakpoints are 1199, 1100, 900 and 600px; from 1200 to 1339px the header gaps tighten so the five links fit beside the controls in Russian.
 
 ### Don't
 - **Don't** add a colour outside the tokens, or a raster image; illustrations are inline SVG or CSS.
