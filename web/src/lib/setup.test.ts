@@ -82,6 +82,18 @@ describe('libraryChanges', () => {
     const after = [lib('Graphic novels', '/c'), lib('Books', '/b'), lib('New', '/n')];
     expect(libraryChanges(before, after, ['Old'])).toEqual({ renames: { Comics: 'Graphic novels' }, removals: ['Old'] });
   });
+  it('treats a removed library whose folder was added back as a removal only', () => {
+    const before = [lib('Graphic novels', '/c'), lib('Books', '/b')];
+    const after = [lib('Books', '/b'), lib('c', '/c')];
+    expect(libraryChanges(before, after, ['Graphic novels'])).toEqual({ renames: {}, removals: ['Graphic novels'] });
+    const sameName = [lib('Books', '/b'), lib('Graphic novels', '/c')];
+    expect(libraryChanges(before, sameName, ['Graphic novels'])).toEqual({ renames: {}, removals: ['Graphic novels'] });
+  });
+  it('still renames a library that was not removed', () => {
+    const before = [lib('Comics', '/c'), lib('Books', '/b')];
+    const after = [lib('Graphic novels', '/c'), lib('Books', '/b')];
+    expect(libraryChanges(before, after, [])).toEqual({ renames: { Comics: 'Graphic novels' }, removals: [] });
+  });
   it('treats an untouched list as no change', () => {
     const before = [lib('Comics', '/c')];
     expect(libraryChanges(before, before, [])).toEqual({ renames: {}, removals: [] });
