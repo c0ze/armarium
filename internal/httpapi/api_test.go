@@ -248,3 +248,77 @@ func TestCalibreCoverEditsRefreshTheThumbnail(t *testing.T) {
 		t.Fatal("a cover edited in Calibre still shows the old thumbnail")
 	}
 }
+
+// Covers revalidate on an ETag that names the database: a reinstall numbers
+// items from 1 again, and a browser kept another book's cover under the URL.
+func TestCoverETagNamesTheDatabase(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	path := fmt.Sprintf("/api/items/%d/cover", e.comicID)
+	w := e.do(req{path: path, token: e.token})
+	etag := w.Header().Get("ETag")
+	if w.Code != 200 || etag == "" || w.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("cover: %d etag %q cache %q", w.Code, etag, w.Header().Get("Cache-Control"))
+	}
+	if again := e.do(req{path: path, token: e.token}).Header().Get("ETag"); again != etag {
+		t.Fatalf("etag changed between requests: %s then %s", etag, again)
+	}
+	// A restart: a new Server over the same database, opened again.
+	st, err := store.Open(filepath.Join(e.srv.Cfg.DataDir, "armarium.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	restarted := New(e.srv.Cfg, st, nil, e.srv.Covers, nil, e.srv.Log)
+	t.Cleanup(restarted.Close)
+	e2 := &env{t: t, srv: restarted, h: restarted.Handler(), token: e.token}
+	if w := e2.do(req{path: path, token: e.token}); w.Code != 200 || w.Header().Get("ETag") != etag {
+		t.Fatalf("after a restart: %d etag %s, want %s", w.Code, w.Header().Get("ETag"), etag)
+	}
+	// The browser's copy: 304 without opening the archive or making a thumbnail.
+	os.RemoveAll(e.srv.Covers.Dir)
+	w = e.do(req{path: path, token: e.token, headers: map[string]string{"If-None-Match": etag}})
+	if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != etag {
+		t.Fatalf("revalidation: %d etag %q body %d", w.Code, w.Header().Get("ETag"), w.Body.Len())
+	}
+	if thumbs, _ := filepath.Glob(filepath.Join(e.srv.Covers.Dir, "*")); len(thumbs) != 0 {
+		t.Fatalf("a 304 made thumbnails: %v", thumbs)
+	}
+	// A copy cached before the ETag has only a date, and dates don't vouch.
+	w = e.do(req{path: path, token: e.token, headers: map[string]string{"If-Modified-Since": time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)}})
+	if w.Code != 200 || w.Body.Len() == 0 {
+		t.Fatalf("If-Modified-Since alone: %d", w.Code)
+	}
+	// Another database: same item id, same mtime, another tag, and the old one
+	// no longer matches.
+	if err := e.srv.Store.SetMeta(ctx, "database_id", "0123456789abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	w = e.do(req{path: path, token: e.token, headers: map[string]string{"If-None-Match": etag}})
+	if w.Code != 200 || w.Header().Get("ETag") == etag || w.Body.Len() == 0 {
+		t.Fatalf("new database: %d etag %q", w.Code, w.Header().Get("ETag"))
+	}
+	if !strings.HasPrefix(w.Header().Get("ETag"), `"0123456789abcdef-`) {
+		t.Fatalf("etag %q does not name the database", w.Header().Get("ETag"))
+	}
+	if other := newEnv(t); other.comicID == e.comicID {
+		w := other.do(req{path: path, token: other.token})
+		if w.Header().Get("ETag") == etag {
+			t.Fatal("a second database gave the same item the same etag")
+		}
+	}
+}
+
+func TestCoverErrorsAreNotCached(t *testing.T) {
+	e := newEnv(t)
+	// No cover at all, and a cover that fails after the tag was set: the
+	// book's file is gone since the scan.
+	book := e.items["Book"]
+	os.Remove(filepath.Join(e.srv.Cfg.Libraries[1].Root, filepath.FromSlash(book.Path)))
+	for _, id := range []int64{e.items["Mobi Only"].ID, book.ID} {
+		w := e.do(req{path: fmt.Sprintf("/api/items/%d/cover", id), token: e.token})
+		if w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "max-age") || w.Header().Get("ETag") != "" {
+			t.Fatalf("cover %d: %d cache %q etag %q", id, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
+		}
+	}
+}

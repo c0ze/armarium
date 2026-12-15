@@ -222,9 +222,30 @@ func (s *Server) serveCover(w http.ResponseWriter, r *http.Request, it store.Ite
 		s.fail(w, r, errNotFound)
 		return
 	}
-	release, err := s.acquire(ctx)
+	// Clients ask again every time (no-cache) and get a 304 while the tag
+	// holds. The tag names the database: a reinstall numbers items from 1
+	// again, and a week-long max-age showed another book's cover under the
+	// same URL.
+	dbID, err := s.Store.DatabaseID(ctx)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	etag := fmt.Sprintf(`"%s-%d-%d-%s"`, dbID, it.ID, version, covers.Generation)
+	h := w.Header()
+	h.Set("ETag", etag)
+	h.Set("Cache-Control", "private, no-cache")
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	coverFail := func(err error) {
+		h.Del("ETag")
+		s.fail(w, r, err)
+	}
+	release, err := s.acquire(ctx)
+	if err != nil {
+		coverFail(err)
 		return
 	}
 	p, err := s.Covers.Path(it.ID, version, src)
@@ -233,12 +254,31 @@ func (s *Server) serveCover(w http.ResponseWriter, r *http.Request, it store.Ite
 		err = errNotFound
 	}
 	if err != nil {
-		s.fail(w, r, err)
+		coverFail(err)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=604800")
-	w.Header().Set("Content-Type", "image/jpeg")
-	http.ServeFile(w, r, p)
+	f, err := os.Open(p)
+	if err != nil {
+		coverFail(err)
+		return
+	}
+	defer f.Close()
+	h.Set("Content-Type", "image/jpeg")
+	// No modification time: a copy cached before the ETag (Last-Modified only)
+	// must not revalidate by date against another database's thumbnail.
+	http.ServeContent(w, r, "", time.Time{}, f)
+}
+
+// etagMatches reports whether an If-None-Match header names etag (weak
+// comparison, as RFC 9110 asks for If-None-Match).
+func etagMatches(header, etag string) bool {
+	for _, t := range strings.Split(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // releasing ties a cache release to the reader's Close, so the archive stays

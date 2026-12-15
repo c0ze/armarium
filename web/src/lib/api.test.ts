@@ -47,6 +47,6 @@ describe('api writes', () => {
 describe('image URLs', () => {
   it('name the page order, so a browser never shows a page or cover cached from before v0.5.0', () => {
     expect(pageUrl(7, 3)).toBe('/api/items/7/pages/3?o=2');
-    expect(coverUrl(7)).toBe('/api/items/7/cover?o=2');
+    expect(coverUrl(7)).toBe('/api/items/7/cover?o=2&r=1');
   });
 });
