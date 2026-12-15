@@ -322,3 +322,56 @@ func TestCoverErrorsAreNotCached(t *testing.T) {
 		}
 	}
 }
+
+// revalidates checks a response tagged by revalidate: no-cache, a tag that
+// changes with the database, a 304 that needs no file (file is removed for
+// it), and an error with neither tag nor max-age.
+func revalidates(t *testing.T, e *env, path, file string) {
+	t.Helper()
+	w := e.do(req{path: path, token: e.token})
+	etag := w.Header().Get("ETag")
+	if w.Code != 200 || etag == "" || w.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("%s: %d etag %q cache %q", path, w.Code, etag, w.Header().Get("Cache-Control"))
+	}
+	// Another database: same item id and file, another tag, and the old one
+	// no longer matches.
+	if err := e.srv.Store.SetMeta(context.Background(), "database_id", "0123456789abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	w = e.do(req{path: path, token: e.token, headers: map[string]string{"If-None-Match": etag}})
+	if w.Code != 200 || w.Header().Get("ETag") == etag || !strings.HasPrefix(w.Header().Get("ETag"), `"0123456789abcdef-`) {
+		t.Fatalf("%s in a new database: %d etag %q, was %q", path, w.Code, w.Header().Get("ETag"), etag)
+	}
+	etag = w.Header().Get("ETag")
+	e.srv.Close() // Windows can't remove a file the archive cache holds open
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	w = e.do(req{path: path, token: e.token, headers: map[string]string{"If-None-Match": etag}})
+	if w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != etag {
+		t.Fatalf("%s revalidation: %d etag %q body %d", path, w.Code, w.Header().Get("ETag"), w.Body.Len())
+	}
+	w = e.do(req{path: path, token: e.token})
+	if w.Code != 404 || strings.Contains(w.Header().Get("Cache-Control"), "max-age") || w.Header().Get("ETag") != "" {
+		t.Fatalf("%s without its file: %d cache %q etag %q", path, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
+	}
+}
+
+func itemFile(e *env, lib int, title string) string {
+	return filepath.Join(e.srv.Cfg.Libraries[lib].Root, filepath.FromSlash(e.items[title].Path))
+}
+
+func TestPagesRevalidate(t *testing.T) {
+	e := newEnv(t)
+	revalidates(t, e, fmt.Sprintf("/api/items/%d/pages/1", e.comicID), itemFile(e, 0, "Saga #01"))
+}
+
+func TestChaptersRevalidate(t *testing.T) {
+	e := newEnv(t)
+	revalidates(t, e, fmt.Sprintf("/read/%d/chapter/0", e.bookID), itemFile(e, 1, "Book"))
+}
+
+func TestResourcesRevalidate(t *testing.T) {
+	e := newEnv(t)
+	revalidates(t, e, fmt.Sprintf("/read/%d/res/1", e.bookID), itemFile(e, 1, "Book"))
+}
