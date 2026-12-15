@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -228,12 +229,14 @@ func port(c config.Config) int {
 	return config.DefaultPort
 }
 
-// librariesGrew reports a library folder in next that old didn't have.
-func librariesGrew(old, next []config.Library) bool {
+// librariesGrew reports a library folder in next that old didn't have. A
+// removed library's folder doesn't count: added back in the same save, it is
+// a new, empty library.
+func librariesGrew(old, next []config.Library, removals []string) bool {
 	for _, n := range next {
 		found := false
 		for _, o := range old {
-			if o.Root == n.Root && o.Kind == n.Kind && o.Calibre == n.Calibre {
+			if o.Root == n.Root && o.Kind == n.Kind && o.Calibre == n.Calibre && !slices.Contains(removals, o.Name) {
 				found = true
 			}
 		}
@@ -326,7 +329,7 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 		tsOff: tsOwnedOld && (!wantTS || newPort != oldPort),
 		tsOn:  wantTS && tsKnown && (!wasTS || newPort != oldPort || !tsOwnedOld),
 	}
-	s.scanNext = librariesGrew(old.Libraries, next.Libraries)
+	s.scanNext = librariesGrew(old.Libraries, next.Libraries, ch.Removals)
 	cancel := s.cancelServe
 	s.mu.Unlock()
 	if ch.StartAtLogin != nil && s.LoginItem != nil {

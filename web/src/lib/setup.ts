@@ -54,7 +54,8 @@ export async function waitFor(check: () => Promise<boolean>, timeoutMs: number, 
 
 /** What a Settings save does to existing libraries: a library still on the
  * same folder under another name is renamed (keeping its items); removals are
- * the ones the owner confirmed. */
+ * the ones the owner confirmed. A removed library is never a rename, even when
+ * its folder was added back: that is a new library. */
 export function libraryChanges(
   before: LibrarySettings[],
   after: LibrarySettings[],
@@ -62,6 +63,7 @@ export function libraryChanges(
 ): { renames: Record<string, string>; removals: string[] } {
   const renames: Record<string, string> = {};
   for (const old of before) {
+    if (removed.includes(old.name)) continue;
     const now = after.find((l) => l.root === old.root);
     if (now && now.name.trim() !== old.name) renames[old.name] = now.name.trim();
   }

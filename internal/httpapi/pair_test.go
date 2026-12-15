@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"context"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 )
@@ -73,5 +76,40 @@ func TestPairNeverPointsAtAWebReader(t *testing.T) {
 		if r.URL != "skrivist-books://pair" && r.URL != "skrivist-comics://pair" {
 			t.Errorf("%s pairs through %q, not a Skrivist app link", r.ID, r.URL)
 		}
+	}
+}
+
+func TestPairLocalURLOnlyForTheDesktopAppOnThisComputer(t *testing.T) {
+	e, _ := managedEnv(t)
+	e.srv.Cfg.PublicURL = "http://192.168.122.160:8580" // "Devices at home"
+	local := req{path: "/api/pair", cookie: true, host: "127.0.0.1:8580", remote: "127.0.0.1:5000"}
+	got := decode[pairInfo](t, e.do(local))
+	if got.LocalURL != "http://127.0.0.1:8580" || got.PublicURL != "http://192.168.122.160:8580" {
+		t.Fatalf("on this computer: %+v", got)
+	}
+	// The port the request came in on wins over the config's.
+	r := httptest.NewRequest("GET", "/api/pair", nil)
+	r.Host, r.RemoteAddr = "localhost:9123", "[::1]:5000"
+	r.Header.Set("Cookie", e.cookie)
+	r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9123}))
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	if got := decode[pairInfo](t, w); got.LocalURL != "http://127.0.0.1:9123" {
+		t.Fatalf("listening on 9123: %+v", got)
+	}
+	// Another device, or this one through tailscale serve: no local address.
+	for name, q := range map[string]req{
+		"phone":   {path: "/api/pair", cookie: true, remote: "192.168.122.20:5000"},
+		"proxied": {path: "/api/pair", cookie: true, host: "127.0.0.1:8580", remote: "127.0.0.1:5000", headers: map[string]string{"X-Forwarded-For": "100.64.0.2"}},
+	} {
+		if got := decode[pairInfo](t, e.do(q)); got.LocalURL != "" {
+			t.Errorf("%s: localUrl %q", name, got.LocalURL)
+		}
+	}
+	// A server without the desktop app: "this computer" is the browser's.
+	e.srv.Host = nil
+	e.h = e.srv.Handler()
+	if got := decode[pairInfo](t, e.do(local)); got.LocalURL != "" {
+		t.Errorf("without the desktop app: localUrl %q", got.LocalURL)
 	}
 }

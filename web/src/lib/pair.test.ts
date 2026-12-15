@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import qrcode from 'qrcode-generator';
 import { ApiError, type Token } from './api';
-import { canPair, createPairToken, deviceSlug, isLoopback, isPrivateHost, pairLink, pairTokenName, qrPath, readDeviceChoice } from './pair';
+import { canPair, createPairToken, deviceSlug, isLoopback, isPrivateHost, pairBase, pairLink, pairTokenName, qrPath, readDeviceChoice } from './pair';
 
 const secret = 'Ab-_' + 'x'.repeat(39);
 
@@ -28,6 +28,23 @@ describe('pairLink', () => {
     for (const app of ['skrivist-books://pair', 'skrivist-comics://pair']) {
       expect(pairLink(app, 'https://armarium.example', secret)).not.toMatch(/skriv\.ist/);
     }
+  });
+});
+
+describe('pairBase', () => {
+  const phone = { desktop: false };
+  const desktop = { desktop: true };
+  const home = { publicUrl: 'http://192.168.122.160:8580', localUrl: 'http://127.0.0.1:8580' };
+  it('gives the desktop readers this computer’s own address when the server sends one', () => {
+    expect(pairBase(desktop, home, 'http://127.0.0.1:8580')).toBe('http://127.0.0.1:8580');
+  });
+  it('keeps public_url for phones', () => {
+    expect(pairBase(phone, home, 'http://127.0.0.1:8580')).toBe('http://192.168.122.160:8580');
+  });
+  it('falls back to public_url, then this page, without a local address', () => {
+    expect(pairBase(desktop, { publicUrl: 'https://armarium.example.com' }, 'http://nas:8580')).toBe('https://armarium.example.com');
+    expect(pairBase(desktop, { publicUrl: '' }, 'http://nas:8580')).toBe('http://nas:8580');
+    expect(pairBase(phone, { publicUrl: '' }, 'http://nas:8580')).toBe('http://nas:8580');
   });
 });
 

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ChangeLibraries renames and removes libraries, then syncs libs as
+// ChangeLibraries removes and renames libraries, then syncs libs as
 // SyncLibraries does, all in one transaction: a Settings save either lands
 // whole or changes nothing. A removal of a library that isn't there is a
 // no-op, so a name listed twice deletes once. dryRun rolls back at the end,
@@ -16,6 +16,12 @@ func (s *Store) ChangeLibraries(ctx context.Context, renames map[string]string, 
 		return err
 	}
 	defer tx.Rollback()
+	// Removals first, so a rename or a new library may take a removed name.
+	for _, name := range removals {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM library WHERE name = ?", name); err != nil {
+			return err
+		}
+	}
 	for from, to := range renames {
 		res, err := tx.ExecContext(ctx, "UPDATE library SET name = ? WHERE name = ?", to, from)
 		if err != nil {
@@ -23,11 +29,6 @@ func (s *Store) ChangeLibraries(ctx context.Context, renames map[string]string, 
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
-		}
-	}
-	for _, name := range removals {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM library WHERE name = ?", name); err != nil {
-			return err
 		}
 	}
 	names := make([]any, 0, len(libs))
