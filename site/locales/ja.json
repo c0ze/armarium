@@ -104,7 +104,7 @@
   "readerBooksBody": "iPhone、iPad、Mac、Android、Windows 向けの静かな EPUB・PDF リーダーです。Armarium の QR コードを読み取り、カタログを閲覧してオフライン読書用に本をダウンロードできます。iPhone、iPad、Android では読書位置が Armarium 経由で同期されます。",
   "readerTagOffline": "オフライン読書",
   "readerTagSync": "進捗同期",
-  "readerBooksPricing": "無料でダウンロードしてお試しいただけます。任意の一度きりの解除（US$3.99）でリマインダーを非表示にできます。広告、トラッキング、サブスクリプションはありません。",
+  "readerBooksPricing": "無料でダウンロードしてお試しいただけます。任意の一度きりの解除（US$4.99）でリマインダーを非表示にできます。広告、トラッキング、サブスクリプションはありません。",
   "readerBooksCta": "Skrivist Books を入手",
   "readerComicsMicro": "次のコマへ、迷わず",
   "readerComicsBody": "iPhone、iPad、Mac、Android、Windows 向けの、コマ送りガイドビュー対応 CBZ・CBR・PDF リーダーです。コマ検出は端末内で完結します。Armarium のコミックをストリーミングしながらページ位置をサーバーへ保存するため、別の端末でも続きから読めます。OPDS 経由でダウンロードした号は端末側で位置を保持します。",

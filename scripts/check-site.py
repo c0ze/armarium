@@ -220,11 +220,11 @@ def check_html() -> tuple[list[str], set[str], dict[str, str]]:
     if len(version_matches) < 1:
         errors.append("Missing <span data-release-version> tag required by pages.yml")
 
-    # Pricing check: no stale US$3 (without .99), require US$3.99 and US$7.99
-    if re.search(r"US\$3(?!\.99)\b", src):
-        errors.append("Found stale US$3 pricing in site/index.html")
-    if "US$3.99" not in src or "US$7.99" not in src:
-        errors.append("Missing updated US$3.99 / US$7.99 companion app pricing in site/index.html")
+    # Pricing check: the store prices (Books US$4.99, Comics US$7.99); no older US$3 or US$3.99
+    if re.search(r"US\$3(\.99)?\b", src):
+        errors.append("Found stale US$3 or US$3.99 pricing in site/index.html")
+    if "US$4.99" not in src or "US$7.99" not in src:
+        errors.append("Missing updated US$4.99 / US$7.99 companion app pricing in site/index.html")
 
     # Verify outbound family links exist
     if src.count("data-reader") < 2:
@@ -278,7 +278,7 @@ def check_locales(expected_keys: set[str], en_html: dict[str, str]) -> list[str]
             if not isinstance(v, str) or not v.strip():
                 errors.append(f"{loc}.json key '{k}' is empty or non-string")
                 continue
-            if re.search(r"US\$3(?!\.99)\b", v):
+            if re.search(r"US\$3(\.99)?\b", v):
                 errors.append(f"{loc}.json key '{k}' contains stale US$3 pricing")
             if k in en_html:
                 inline_errs, hrefs = validate_inline_html(v)
@@ -289,8 +289,8 @@ def check_locales(expected_keys: set[str], en_html: dict[str, str]) -> list[str]
                         f"{loc}.json HTML key '{k}' href mismatch: expected {en_hrefs[k]}, got {sorted(hrefs)}"
                     )
 
-        if data.get("readerBooksPricing") and "US$3.99" not in data["readerBooksPricing"]:
-            errors.append(f"{loc}.json readerBooksPricing missing US$3.99")
+        if data.get("readerBooksPricing") and "US$4.99" not in data["readerBooksPricing"]:
+            errors.append(f"{loc}.json readerBooksPricing missing US$4.99")
         if data.get("readerComicsPricing") and "US$7.99" not in data["readerComicsPricing"]:
             errors.append(f"{loc}.json readerComicsPricing missing US$7.99")
 
