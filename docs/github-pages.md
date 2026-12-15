@@ -36,7 +36,11 @@ GitHub Pages uses **GitHub Actions** as its publishing source. The
 `.github/workflows/pages.yml` workflow uploads only `site/` and publishes it to
 the `github-pages` environment. It runs when changes to `site/` or that workflow
 reach `main`, when a release is published, and when started manually from
-Actions. No application build is required.
+Actions. No application build is required. The `github-pages` environment
+deploys only from `main`, and a release event runs at the release's tag, so on a
+published release the workflow only starts itself again on `main`
+(`gh workflow run pages.yml --ref main`) and that run deploys. A release whose
+tag is older than this workflow file starts nothing: run it by hand.
 
 The Download buttons in `site/index.html` point at the release page
 (`releases/latest`) and carry the asset name in `data-asset`, with `{v}` for the
@@ -45,7 +49,8 @@ release and rewrites each of those links to that release's file, and the
 `data-release-version` label to its tag. A local preview therefore shows the
 release page links and the version written in the source. If an asset is renamed
 in a release, update its `data-asset`; the workflow fails rather than publish
-fewer than five download links.
+fewer than five download links. For the same reason, publish a release before a
+site change that links files only that release has reaches `main`.
 
 The custom domain is set in the repository's Pages settings (no `CNAME` file is
 needed with Actions publishing). DNS: a `CNAME` record `armarium` →
