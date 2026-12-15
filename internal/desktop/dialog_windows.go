@@ -59,7 +59,7 @@ try {
 }`
 
 func chooseFolder(ctx context.Context) (string, error) {
-	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-Command", folderScript)
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", encodedCommand(folderScript))
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {

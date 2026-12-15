@@ -479,3 +479,10 @@ func TestApplyKeepsConfigPasswordHash(t *testing.T) {
 		t.Fatalf("password_hash after a save: %q, %v", c.PasswordHash, err)
 	}
 }
+
+func TestEncodedCommandIsUTF16LEBase64(t *testing.T) {
+	// "a\"ğ" in UTF-16LE: 61 00 22 00 1f 01.
+	if got, want := encodedCommand("a\"ğ"), "YQAiAB8B"; got != want {
+		t.Fatalf("encodedCommand = %q, want %q", got, want)
+	}
+}
