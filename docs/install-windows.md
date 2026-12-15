@@ -73,9 +73,13 @@ library. A large library takes a few minutes the first time; you can start
 reading meanwhile.
 
 If you chose **Devices at home**, Windows Security asks whether to allow
-Armarium on networks. Tick **Private networks** and click **Allow**. (If you
-missed it: Windows Security → Firewall & network protection → Allow an app
-through firewall → Change settings → tick **Private** next to Armarium.)
+Armarium on networks. Click **Allow**. On Windows 10 you can tick which
+networks first: tick **Private networks**. Recent Windows 11 versions show only
+**Allow** and **Cancel**, and **Allow** covers both private and public
+networks. To allow Armarium on your home network only, open Windows Security →
+Firewall & network protection → Allow an app through firewall → Change
+settings, and untick **Public** next to armarium.exe. (If you missed the
+prompt, tick **Private** there.)
 
 ## 5. Read on your phone or tablet
 
@@ -87,6 +91,12 @@ through firewall → Change settings → tick **Private** next to Armarium.)
    code appears.
 5. In the app on the phone, tap **Add library**, then **Scan QR code**, and point
    it at the QR code.
+
+To read in Skrivist Books or Skrivist Comics for Windows on the PC itself, open
+**Pair a phone…**, and under **This computer** click the app. Click **Open in
+…**, then press **Connect** in the app. The app uses the PC's own address, so it
+keeps working when the home network address changes, or when you go back to
+**This computer only**.
 
 The phone can read whenever the PC is awake and Armarium is running. To keep the
 PC from sleeping while it's plugged in, look in Settings → System → Power.
@@ -122,7 +132,8 @@ the password. **Save and restart** applies the changes; Armarium restarts in a
 second or two.
 
 Removing a library deletes its reading progress from Armarium. Your files stay
-where they are.
+where they are. To start a library over, remove it and add its folder again,
+in the same save or later; Armarium reads the folder afresh.
 
 ## Update
 
@@ -134,6 +145,13 @@ it again. Your settings, libraries and reading progress are kept.
 Open Settings → Apps → Installed apps, find **Armarium**, and choose
 **Uninstall**. If Armarium is running, the uninstaller asks you to quit it first
 (book icon → **Quit Armarium**).
+
+If Windows Firewall has rules for Armarium (you clicked **Allow** in the
+firewall prompt), the uninstaller offers to remove them. Windows then asks for
+permission, because firewall rules need administrator rights. If you say no, or
+it doesn't work, remove them by hand: Windows Security → Firewall & network
+protection → Allow an app through firewall → Change settings → select
+armarium.exe → **Remove**.
 
 At the end it asks whether to delete your Armarium settings and reading progress
 as well. Choose **No** to keep them for a later reinstall. Your book and comic
