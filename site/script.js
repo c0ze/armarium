@@ -3,7 +3,8 @@
 // only after the page has loaded.
 (() => {
   const root = document.documentElement;
-  const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+  // Dark is Armarium's default; the system turns it to parchment only when it asks for light.
+  const lightMq = window.matchMedia('(prefers-color-scheme: light)');
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   const metaDescription = document.querySelector('meta[name="description"]');
 
@@ -82,7 +83,7 @@
   const themeToggle = document.querySelector('.theme-toggle');
 
   function getSystemTheme() {
-    return darkMq.matches ? 'dark' : 'light';
+    return lightMq.matches ? 'light' : 'dark';
   }
 
   function getStoredTheme() {
@@ -96,7 +97,7 @@
       themeToggle.setAttribute('aria-pressed', String(isDark));
     }
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#161917' : '#f6f3eb');
+      metaTheme.setAttribute('content', isDark ? '#17191a' : '#f1ebdd');
     }
   }
 
@@ -120,10 +121,10 @@
     syncThemeUI();
     syncFamilyLinks();
   };
-  if (darkMq.addEventListener) {
-    darkMq.addEventListener('change', onSystemThemeChange);
-  } else if (darkMq.addListener) {
-    darkMq.addListener(onSystemThemeChange);
+  if (lightMq.addEventListener) {
+    lightMq.addEventListener('change', onSystemThemeChange);
+  } else if (lightMq.addListener) {
+    lightMq.addListener(onSystemThemeChange);
   }
 
   // ===== LOCALIZATION =====

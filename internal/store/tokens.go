@@ -75,8 +75,14 @@ func (s *Store) TokenValid(ctx context.Context, hash string) (bool, error) {
 }
 
 func (s *Store) AddSession(ctx context.Context, hash string, ttl time.Duration) error {
-	s.DB.ExecContext(ctx, "DELETE FROM session WHERE expires_at < ?", s.now())
-	_, err := s.DB.ExecContext(ctx, "INSERT INTO session (hash, expires_at) VALUES (?, ?)", hash, s.Now().Add(ttl).Unix())
+	return addSession(ctx, s.DB, hash, ttl, s.now())
+}
+
+func addSession(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, hash string, ttl time.Duration, now int64) error {
+	db.ExecContext(ctx, "DELETE FROM session WHERE expires_at < ?", now)
+	_, err := db.ExecContext(ctx, "INSERT INTO session (hash, expires_at) VALUES (?, ?)", hash, now+int64(ttl/time.Second))
 	return err
 }
 

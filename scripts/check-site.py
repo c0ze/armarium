@@ -24,7 +24,7 @@ LOCALES_DIR = SITE_DIR / "locales"
 
 EXPECTED_LOCALES = ["ja", "tr", "es", "pt", "de", "fr", "it", "zh", "ru", "fi", "sv", "nb"]
 RUNTIME_KEYS = ["label", "pageTitle", "metaDescription", "copySuccess", "copyFailed"]
-ALLOWED_INLINE_TAGS = {"br", "code", "strong", "em", "a", "span"}
+ALLOWED_INLINE_TAGS = {"br", "code", "strong", "em", "a", "span", "small"}
 VOID_HTML_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
@@ -298,66 +298,67 @@ def check_locales(expected_keys: set[str], en_html: dict[str, str]) -> list[str]
 
 
 def check_css() -> tuple[list[str], dict[str, float]]:
+    """Night is the default palette (:root); an explicit light theme and a light system preference
+    turn it to parchment, and those two blocks must stay identical."""
     errors: list[str] = []
     css = STYLES_CSS.read_text(encoding="utf-8")
 
-    light_block = extract_block(css, r":root\s*\{")
-    dark_block = extract_block(css, r':root\[data-theme="dark"\]\s*\{')
-    media_block = extract_block(css, r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{")
-    os_dark_block = extract_block(media_block, r':root:not\(\[data-theme="light"\]\)\s*\{') if media_block else None
+    night_block = extract_block(css, r":root\s*\{")
+    light_block = extract_block(css, r':root\[data-theme="light"\]\s*\{')
+    media_block = extract_block(css, r"@media\s*\(prefers-color-scheme:\s*light\)\s*\{")
+    os_light_block = extract_block(media_block, r':root:not\(\[data-theme="dark"\]\)\s*\{') if media_block else None
 
-    if not light_block:
+    if not night_block:
         return ["Missing :root block in styles.css"], {}
-    if not dark_block:
-        return ['Missing :root[data-theme="dark"] block in styles.css'], {}
-    if not os_dark_block:
-        return ['Missing @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) } block'], {}
+    if not light_block:
+        return ['Missing :root[data-theme="light"] block in styles.css'], {}
+    if not os_light_block:
+        return ['Missing @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) } block'], {}
 
-    light_vars = extract_css_vars(light_block)
-    dark_vars = extract_css_vars(dark_block)
-    os_dark_vars = extract_css_vars(os_dark_block)
+    night_vars = extract_css_vars(night_block)
+    light_overrides = extract_css_vars(light_block)
+    os_light_vars = extract_css_vars(os_light_block)
 
-    if dark_vars != os_dark_vars:
-        diff_keys = sorted(set(dark_vars) ^ set(os_dark_vars))
-        val_diffs = [k for k in set(dark_vars) & set(os_dark_vars) if dark_vars[k] != os_dark_vars[k]]
+    if light_overrides != os_light_vars:
+        diff_keys = sorted(set(light_overrides) ^ set(os_light_vars))
+        val_diffs = [k for k in set(light_overrides) & set(os_light_vars) if light_overrides[k] != os_light_vars[k]]
         errors.append(
-            f"Forced-dark and OS-dark CSS custom properties diverge (keys={diff_keys}, values={val_diffs})"
+            f"Forced-light and OS-light CSS custom properties diverge (keys={diff_keys}, values={val_diffs})"
         )
 
-    missing_in_dark = sorted(k for k in light_vars if k not in ("--display", "--body") and k not in dark_vars)
-    if missing_in_dark:
-        errors.append(f"Dark theme missing custom properties: {missing_in_dark}")
+    unknown_in_light = sorted(k for k in light_overrides if k not in night_vars)
+    if unknown_in_light:
+        errors.append(f"Light theme sets custom properties the default palette lacks: {unknown_in_light}")
 
+    # Text on the surfaces it is set on. --muted is not used on --card (4.27:1 at night).
     pairs = [
         ("--ink", "--paper"),
+        ("--ink-2", "--paper"),
         ("--muted", "--paper"),
-        ("--amber-accent", "--paper"),
-        ("--ink", "--surface"),
-        ("--muted", "--surface"),
-        ("--amber-accent", "--surface"),
-        ("--ink", "--card-bg"),
-        ("--muted", "--card-bg"),
-        ("--ink", "--code-bg"),
-        ("--muted", "--code-bg"),
-        ("--ink", "--books-card-bg"),
-        ("--muted", "--books-card-bg"),
-        ("--ink", "--comics-card-bg"),
-        ("--muted", "--comics-card-bg"),
-        ("--ink", "--sage"),
-        ("--muted", "--sage"),
-        ("--ink", "--preview-bg"),
-        ("--muted", "--preview-bg"),
-        ("--ink", "--preview-sidebar-bg"),
-        ("--muted", "--preview-sidebar-bg"),
-        ("--amber-ink", "--amber"),
-        ("--amber-ink", "--amber-hover"),
-        ("--books-icon-ink", "--books-icon-bg"),
-        ("--comics-icon-ink", "--comics-icon-bg"),
-        ("--resume-mark-ink", "--resume-mark-bg"),
+        ("--brass", "--paper"),
+        ("--ink", "--band"),
+        ("--ink-2", "--band"),
+        ("--muted", "--band"),
+        ("--ink", "--card"),
+        ("--ink-2", "--card"),
+        ("--brass", "--card"),
+        ("--on-brass", "--brass-fill"),
+        ("--on-brass", "--brass-fill-hover"),
+        ("--cream", "--books-fill"),
+        ("--cream-warm", "--comics-fill"),
+        ("--parchment-ink", "--catalogue-band"),
+        ("--parchment-ink-2", "--catalogue-band"),
+        ("--parchment-muted", "--catalogue-band"),
+        ("--parchment-brass", "--catalogue-band"),
+        ("--parchment-ink", "--catalogue-card"),
+        ("--parchment-ink-2", "--catalogue-card"),
+        ("--parchment-brass", "--catalogue-card"),
+        ("--term-ink", "--term-bg"),
+        ("--term-comment", "--term-bg"),
     ]
 
     min_ratios: dict[str, float] = {}
-    for theme_name, palette in (("light", light_vars), ("dark", dark_vars)):
+    for theme_name, palette in (("night", night_vars), ("light", {**night_vars, **light_overrides})):
         worst = 99.0
         for fg_var, bg_var in pairs:
             fg = palette.get(fg_var, "")
@@ -415,7 +416,7 @@ def main() -> int:
         "OK: site/index.html balanced (5 data-asset links, version label intact, updated pricing); "
         f"{len(EXPECTED_LOCALES)} locales x {len(expected_keys)} keys verified "
         f"({len(en_html)} HTML keys href/tag-checked); "
-        f"CSS light/dark/OS-dark synced (min contrast light={min_ratios['light']:.2f}:1, dark={min_ratios['dark']:.2f}:1); "
+        f"CSS night/light/OS-light synced (min contrast night={min_ratios['night']:.2f}:1, light={min_ratios['light']:.2f}:1); "
         "node --check site/script.js passed."
     )
     return 0

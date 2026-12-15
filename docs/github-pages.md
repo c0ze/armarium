@@ -10,11 +10,13 @@ in `site/index.html`; the twelve translations (`ja tr es pt de fr it zh ru fi sv
 nb`, the same as the Skrivist sites) are `site/locales/<code>.json`, fetched by
 relative URL. `?lang=<code>&theme=auto|light|dark` sets both, as on the Skrivist
 sites. After changing any English text, update every locale and run
-`python3 scripts/check-site-i18n.py` (CI runs it too). There is no build step,
-package installation, analytics, or third-party runtime request. Bebas Neue is
-self-hosted under its bundled OFL license in `site/assets/`. Cover illustrations
-are original HTML and SVG artwork; the library preview is illustrative, not a
-screenshot of a personal collection.
+`python3 scripts/check-site-i18n.py` (CI runs it too) and `python3 scripts/check-site.py`
+(download links, version label, store prices, theme contrast). There is no build step,
+package installation, analytics, or third-party runtime request. Playfair
+Display, Lato and IBM Plex Mono are self-hosted under their OFL licences in
+`site/assets/fonts/`. The cupboard and every other illustration are original
+inline SVG or CSS. The design is described under "Project website" in
+`DESIGN.md`.
 
 ## Preview
 
@@ -24,9 +26,9 @@ From the repository root:
 python3 -m http.server 8594 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8594/site/`. Check desktop and narrow phone layouts,
-installation tabs (including keyboard arrows), copy buttons, and the OPDS
-disclosure. With JavaScript disabled, both installation methods remain visible.
+Open `http://127.0.0.1:8594/site/`. Check desktop and narrow phone layouts in
+both themes (`?theme=dark`, `?theme=light`), installation tabs (including
+keyboard arrows), copy buttons, and the OPDS disclosure. With JavaScript disabled, all three installation methods remain visible.
 
 ## Publish
 

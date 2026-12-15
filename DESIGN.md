@@ -148,6 +148,8 @@ components:
 
 ## Overview
 
+This system covers the application UI in `web/`. The project website in `site/` follows the Skrivist family's "Scriptorium" system instead; see [Project website](#project-website-site) at the end.
+
 **Creative North Star: "The Catalog Wall"**
 
 Armarium is a dark wall of real covers. The ground is near-black and cool, the chrome is two lifted grey-blue surfaces and hairline rules, and the covers supply every colour on screen. Hover or focus a cover and it widens in place into a card that says what it is; the neighbours slide aside. Headings are tall condensed capitals (Bebas Neue); everything that is data (authors, counts, formats, chapter positions) is set in the system UI face with tabular figures.
@@ -297,3 +299,50 @@ Book reader and comic viewer are full-screen with ground-coloured bars and hairl
 - **Don't** add shadows to flat chrome (sidebar, headers, rows, inputs); shadows belong to lifted covers and the reader drawer.
 - **Don't** use hard offset shadows or tinted shadows; depth is soft black only.
 - **Don't** let a book's stylesheet win on measure, margins or body size in the reader.
+
+## Project website (`site/`)
+
+**North Star: "The Catalogue"**, Armarium's page in the Skrivist family redesign of December 2026 ("Scriptorium"). The page is a monastery's book cupboard and its catalogue: night and brass by default, parchment in the light theme. The application UI above is unchanged by it.
+
+### Type
+- **Playfair Display** (400, 400 italic, 700) for headings, the wordmark, ledger values, step numerals and the dictionary entry. Headlines pair an upright line with an *italic* phrase in brass, marked `<em>` in the translations.
+- **Lato** (400, 700) for body text, buttons and overlines (700, uppercase, 0.2 to 0.3em tracking, 11 to 13px; ja and zh drop the caps and most of the tracking).
+- **IBM Plex Mono** (400) for the terminal, the catalogue cards' class numbers and the format chips.
+- All three are SIL OFL, self-hosted as woff2 in `site/assets/fonts` with their licences: latin and latin-ext, plus cyrillic for Playfair. Lato has no cyrillic, so Russian body text uses the system sans. CJK fallbacks (Hiragino, Yu, Noto CJK; PingFang and Songti for zh) are added to the stacks only under `:lang(ja)` and `:lang(zh)`: in every stack they make Chrome split Turkish İ into I and a loose dot. Only the hero's Playfair 700 latin is preloaded.
+
+### Colour
+Every colour is a custom property in `site/styles.css`; rules never hard-code one. Text keeps 4.5:1 in both themes.
+
+| token | night (default) | parchment (light) |
+|---|---|---|
+| `--paper` | `#17191A` | `#F1EBDD` |
+| `--band` | `#1F2221` | `#E5DBC6` |
+| `--card` | `#262927` | `#FBF7EE` |
+| `--ink` / `--ink-2` / `--muted` | `#EDE6D8` / `#B9B4A8` / `#8F8A7E` | `#1E2723` / `#4A524D` / `#5B6059` |
+| `--rule` / `--rule-strong` | `#33312C` / `#4A473F` | `#D6CCB8` / `#C9BEA8` |
+| `--brass` (text) | `#D9AE57` | `#7A5A1F` |
+| `--brass-fill` (ribbon, primary button) | `#B4842A` | `#B4842A` |
+| `--catalogue-band` | `#EAE3D4` | `#E5DBC6` |
+
+The cupboard illustration, the catalogue band and cards, the terminals and the companion cards (Books `#2E5B47`, Comics `#C2452D`, cream text and ribbon) keep their own palette in both themes. Light muted and brass are darker than the family kit's `#7A7F78` and `#8C6A2A`, which miss 4.5:1 on parchment.
+
+### Theme
+Dark is the default: with no stored choice the page is night unless the system asks for light. The toggle, the shared `skrivist-theme` key, `?theme=auto|light|dark` and the anti-flash head script work as on the other Skrivist sites.
+
+### Structure
+1. **Nav:** "Armarium" (Playfair 700) and "BY SKRIVIST", section links, GitHub, language, theme; a brass swallow-tail ribbon hangs from the nav rule. Under 1100px the links take their own row.
+2. **Hero:** brass overline, headline, sub copy, a brass primary and an outlined source button, the note; at right an inline-SVG open cupboard (crown, doors ajar, three brass shelves of spines), `aria-hidden`, captioned in italic.
+3. **Ledger:** four facts between hairlines.
+4. **I — The idea:** a dictionary entry (headword in Playfair 700, "AR·MAR·I·UM · NOUN" in small caps from CSS, the italic brass definition), then the story in two columns.
+5. **II — The catalogue:** the six features as library cards on the parchment band: a mono class number 001.1 to 001.6, a red rule, faint blue ruled lines under the text, a punch hole at the foot.
+6. **III — Basic usage:** first the downloads (`#download`): a heading, a mono line with the version, release notes and checksums, and four cards (brass top rule, platform in a brass overline, Playfair value, mono detail in `--ink-2`, since `--muted` on `--card` is 4.27:1 at night). Then numbered italic steps beside a dark Plex Mono terminal with traffic-light dots, per install tab; copy buttons sit in the terminal. The Mac or Windows tab has steps only, in one column.
+7. **IV — The companion apps:** Books (green) and Comics (vermilion) cards with a cream corner ribbon and the store note under a hairline, then pairing, the OPDS disclosure and the closing call.
+8. **Footer:** the scope note as a large italic line, then credits and links.
+
+Hairlines (`--rule`) separate sections; section labels read "I — LABEL" with the numeral in brass. Corners are square (2 to 3px). Shadows appear only on the language menu and the copy toast. The breakpoints are 1199, 1100, 900 and 600px; from 1200 to 1339px the header gaps tighten so the five links fit beside the controls in Russian.
+
+### Don't
+- **Don't** add a colour outside the tokens, or a raster image; illustrations are inline SVG or CSS.
+- **Don't** put CJK fonts back in the default stacks (Turkish İ breaks).
+- **Don't** paste mockup copy over a translated string; English and every locale change together (`python3 scripts/check-site-i18n.py`).
+
