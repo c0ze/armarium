@@ -21,6 +21,10 @@ const readCSP = "default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-in
 
 const maxChapterBytes = 8 << 20
 
+// readerGen is part of chapter and resource ETags: bump it when sanitizing
+// would change what an unchanged book serves.
+const readerGen = 1
+
 //go:embed base.css
 var baseCSS []byte
 
@@ -129,33 +133,42 @@ func (s *Server) getChapter(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNotFound)
 		return
 	}
-	release, err := s.acquire(r.Context())
+	// The spine index stands for the entry: the file's mtime and size pin
+	// which entry it is, so a 304 needs no archive.
+	etag, err := s.itemETag(r.Context(), it.ID, it.MTime, fmt.Sprintf("%d-c%d-g%d", it.Size, n, readerGen))
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if revalidate(w, r, etag) {
+		return
+	}
+	release, err := s.acquire(r.Context())
+	if err != nil {
+		s.failTagged(w, r, err)
 		return
 	}
 	defer release()
 	e, done, err := s.openEPUB(r.Context(), it)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	defer done()
 	if n < 0 || n >= len(e.Spine) {
-		s.fail(w, r, errNotFound)
+		s.failTagged(w, r, errNotFound)
 		return
 	}
 	idx := e.Spine[n]
 	src, err := e.ReadEntry(idx, maxChapterBytes)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	page := sanitize.Chapter(src, s.bookURLs(it.ID, e, path.Dir(e.Manifest[idx].Href)))
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", readCSP)
-	h.Set("Cache-Control", "private, max-age=3600")
 	w.Write(sanitize.Document(page, "/read/base.css"))
 }
 
@@ -171,30 +184,38 @@ func (s *Server) getResource(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNotFound)
 		return
 	}
-	release, err := s.acquire(r.Context())
+	etag, err := s.itemETag(r.Context(), it.ID, it.MTime, fmt.Sprintf("%d-r%d-g%d", it.Size, idx, readerGen))
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if revalidate(w, r, etag) {
+		return
+	}
+	release, err := s.acquire(r.Context())
+	if err != nil {
+		s.failTagged(w, r, err)
 		return
 	}
 	defer release()
 	e, done, err := s.openEPUB(r.Context(), it)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	defer done()
 	if idx < 0 || idx >= len(e.Manifest) {
-		s.fail(w, r, errNotFound)
+		s.failTagged(w, r, errNotFound)
 		return
 	}
 	typ := resourceType(e.Manifest[idx])
 	if typ == "" {
-		s.fail(w, r, errNotFound)
+		s.failTagged(w, r, errNotFound)
 		return
 	}
 	b, err := e.ReadEntry(idx, s.limits.MaxEntryBytes)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	if strings.HasPrefix(typ, "text/css") {
@@ -204,6 +225,5 @@ func (s *Server) getResource(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", typ)
 	h.Set("Content-Security-Policy", readCSP)
-	h.Set("Cache-Control", "private, max-age=86400")
 	w.Write(b)
 }

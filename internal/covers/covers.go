@@ -22,6 +22,10 @@ import (
 
 const width = 320
 
+// Generation names how thumbnails are made, in their file names and the cover
+// ETag: bump it when a change would give an item another thumbnail.
+const Generation = "p2"
+
 var ErrNoCover = errors.New("no cover")
 
 type Service struct {
@@ -38,7 +42,7 @@ type Service struct {
 func (s *Service) Path(id, version int64, src func() (io.ReadCloser, error)) (string, error) {
 	// -p2: thumbnails made under the root-first page order (a comic's first page
 	// may have changed); older files are removed by the glob below.
-	p := filepath.Join(s.Dir, fmt.Sprintf("%d-%d-p2.jpg", id, version))
+	p := filepath.Join(s.Dir, fmt.Sprintf("%d-%d-%s.jpg", id, version, Generation))
 	if _, err := os.Stat(p); err == nil {
 		return p, nil
 	}

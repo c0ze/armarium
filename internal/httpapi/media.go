@@ -91,33 +91,34 @@ func (s *Server) getPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request, it store.Item, idx int) {
 	// The numbering generation is part of the tag: after a reorder, the same
 	// index is another image, and a cached copy must not revalidate as current.
-	etag := fmt.Sprintf(`"%d-%d-%d-%d-p%d"`, it.ID, it.MTime, it.Size, idx, store.PageOrder)
-	if r.Header.Get("If-None-Match") == etag {
-		w.WriteHeader(http.StatusNotModified)
+	etag, err := s.itemETag(r.Context(), it.ID, it.MTime, fmt.Sprintf("%d-%d-p%d", it.Size, idx, store.PageOrder))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if revalidate(w, r, etag) {
 		return
 	}
 	release, err := s.acquire(r.Context())
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	defer release()
 	c, done, err := s.openComic(r.Context(), it)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	defer done()
 	rc, typ, err := c.Page(idx)
 	if err != nil {
-		s.fail(w, r, err)
+		s.failTagged(w, r, err)
 		return
 	}
 	defer rc.Close()
 	h := w.Header()
 	h.Set("Content-Type", typ)
-	h.Set("Cache-Control", "private, max-age=86400")
-	h.Set("ETag", etag)
 	h.Set("X-Armarium-Pages", strconv.Itoa(c.Pages()))
 	io.Copy(w, rc)
 }
@@ -222,9 +223,20 @@ func (s *Server) serveCover(w http.ResponseWriter, r *http.Request, it store.Ite
 		s.fail(w, r, errNotFound)
 		return
 	}
-	release, err := s.acquire(ctx)
+	// A week-long max-age once showed another database's cover under the
+	// same URL; now clients revalidate the tag every time.
+	etag, err := s.itemETag(ctx, it.ID, version, covers.Generation)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if revalidate(w, r, etag) {
+		return
+	}
+	coverFail := func(err error) { s.failTagged(w, r, err) }
+	release, err := s.acquire(ctx)
+	if err != nil {
+		coverFail(err)
 		return
 	}
 	p, err := s.Covers.Path(it.ID, version, src)
@@ -233,12 +245,62 @@ func (s *Server) serveCover(w http.ResponseWriter, r *http.Request, it store.Ite
 		err = errNotFound
 	}
 	if err != nil {
-		s.fail(w, r, err)
+		coverFail(err)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=604800")
+	f, err := os.Open(p)
+	if err != nil {
+		coverFail(err)
+		return
+	}
+	defer f.Close()
 	w.Header().Set("Content-Type", "image/jpeg")
-	http.ServeFile(w, r, p)
+	// No modification time: a copy cached before the ETag (Last-Modified only)
+	// must not revalidate by date against another database's thumbnail.
+	http.ServeContent(w, r, "", time.Time{}, f)
+}
+
+// itemETag tags a response made from one item's file at version. Item ids
+// start from 1 again in a new database, so the tag names the database too: a
+// browser's copy of another database's item 5 must not revalidate as this one.
+func (s *Server) itemETag(ctx context.Context, id, version int64, rest string) (string, error) {
+	db, err := s.Store.DatabaseID(ctx)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(`"%s-%d-%d-%s"`, db, id, version, rest), nil
+}
+
+// revalidate sets etag with no-cache, so clients ask every time instead of
+// trusting a cached copy, and answers a matching If-None-Match with 304. It
+// reports whether the response is done.
+func revalidate(w http.ResponseWriter, r *http.Request, etag string) bool {
+	h := w.Header()
+	h.Set("ETag", etag)
+	h.Set("Cache-Control", "private, no-cache")
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	return false
+}
+
+// failTagged is fail after revalidate: an error must not carry the tag.
+func (s *Server) failTagged(w http.ResponseWriter, r *http.Request, err error) {
+	w.Header().Del("ETag")
+	s.fail(w, r, err)
+}
+
+// etagMatches reports whether an If-None-Match header names etag (weak
+// comparison, as RFC 9110 asks for If-None-Match).
+func etagMatches(header, etag string) bool {
+	for _, t := range strings.Split(header, ",") {
+		t = strings.TrimSpace(t)
+		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // releasing ties a cache release to the reader's Close, so the archive stays

@@ -244,11 +244,12 @@ export function setupApi(code: string) {
   };
 }
 
-// Browsers keep pages for a day and covers for a week without asking again. Naming
-// the page order (2: root-first, since v0.5.0) keeps images cached under the old
-// order from showing up under the new page numbers.
-export const coverUrl = (id: number) => `/api/items/${id}/cover?o=2`;
-export const pageUrl = (id: number, n: number) => `/api/items/${id}/pages/${n}?o=2`;
+// o=2 names the page order (root-first, since v0.5.0), so images cached under
+// the old order never show under the new page numbers. Pages and covers now
+// revalidate (ETag); r=1 drops the copies browsers kept for a day or a week
+// without asking, which could be another database's item with the same id.
+export const coverUrl = (id: number) => `/api/items/${id}/cover?o=2&r=1`;
+export const pageUrl = (id: number, n: number) => `/api/items/${id}/pages/${n}?o=2&r=1`;
 export const fileUrl = (id: number, inline = false, format = '') =>
   `/api/items/${id}/file${inline ? '?inline=1' : format ? `?format=${encodeURIComponent(format)}` : ''}`;
 export const readable = (format: string) => ['cbz', 'cbr', 'epub', 'pdf'].includes(format);
