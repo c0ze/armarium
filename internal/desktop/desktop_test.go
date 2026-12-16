@@ -150,14 +150,16 @@ type harness struct {
 	cancel context.CancelFunc
 }
 
-func start(t *testing.T) *harness {
+func start(t *testing.T) *harness { t.Helper(); return startIn(t, t.TempDir(), freePort(t)) }
+
+// startIn runs a Supervisor on the config and data in dir, as a new run of the app.
+func startIn(t *testing.T, dir string, port int) *harness {
 	t.Helper()
-	dir := t.TempDir()
 	h := &harness{t: t, done: make(chan error, 1)}
 	h.s = &Supervisor{
 		Paths:       Paths{Config: filepath.Join(dir, "armarium.toml"), Data: filepath.Join(dir, "data"), Logs: filepath.Join(dir, "logs")},
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-		DefaultPort: freePort(t),
+		DefaultPort: port,
 		OnState: func(st State) {
 			h.mu.Lock()
 			h.states = append(h.states, st)
@@ -167,16 +169,25 @@ func start(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	go func() { h.done <- h.s.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-h.done:
-		case <-time.After(10 * time.Second):
-			t.Error("supervisor did not stop")
-		}
-	})
+	t.Cleanup(h.stop)
 	h.wait(func(st State) bool { return st.Running })
 	return h
+}
+
+// stop quits the app the way the tray's Quit does.
+func (h *harness) stop() {
+	h.cancel()
+	select {
+	case err, ok := <-h.done:
+		if ok {
+			close(h.done)
+			if err != nil {
+				h.t.Error(err)
+			}
+		}
+	case <-time.After(10 * time.Second):
+		h.t.Error("supervisor did not stop")
+	}
 }
 
 // wait returns the first state after `after` that matches.
@@ -217,6 +228,45 @@ func TestSupervisorFirstRunWritesManagedConfig(t *testing.T) {
 	}
 	if c.Desktop == nil || c.Desktop.Network != "local" || c.Desktop.Port != h.s.DefaultPort {
 		t.Fatalf("config %+v", c.Desktop)
+	}
+}
+
+// A Settings save restarts the server in this run of the app and keeps the
+// browser logged in (REPLY-31 §7). Quitting the app and starting it again
+// ends the browser sessions but keeps API tokens (REPLY-31 §10).
+func TestBrowserSessionsLastAsLongAsTheApp(t *testing.T) {
+	dir := t.TempDir()
+	h := startIn(t, dir, freePort(t))
+	ctx := context.Background()
+	st := h.s.current().Store
+	if err := st.AddSession(ctx, "session-digest", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddToken(ctx, "phone", "token-digest"); err != nil {
+		t.Fatal(err)
+	}
+	newPort := freePort(t)
+	h.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: newPort}})
+	if ok, err := h.s.current().Store.SessionValid(ctx, "session-digest"); err != nil || !ok {
+		t.Fatalf("the Settings restart logged the browser out: %v %v", ok, err)
+	}
+	h.stop()
+
+	again := startIn(t, dir, freePort(t))
+	st = again.s.current().Store
+	if ok, err := st.SessionValid(ctx, "session-digest"); err != nil || ok {
+		t.Fatalf("a session of the last run is still valid: %v %v", ok, err)
+	}
+	if ok, err := st.TokenValid(ctx, "token-digest"); err != nil || !ok {
+		t.Fatalf("an API token was lost: %v %v", ok, err)
+	}
+	// A session made in this run survives this run's restarts.
+	if err := st.AddSession(ctx, "new-session", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	again.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: freePort(t)}})
+	if ok, _ := again.s.current().Store.SessionValid(ctx, "new-session"); !ok {
+		t.Fatal("a session of this run ended at a Settings restart")
 	}
 }
 

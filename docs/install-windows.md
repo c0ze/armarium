@@ -42,6 +42,10 @@ page by itself the first time.
 
 If the browser didn't open, click the book icon and choose **Open Armarium**.
 
+Your browser stays logged in while Armarium runs, through Settings changes too.
+When you quit Armarium or log out of the computer, it logs the browser out; log in
+again with the owner password next time. Paired phones and tablets keep working.
+
 ## 4. Set it up
 
 The setup page asks four things:

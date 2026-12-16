@@ -59,6 +59,7 @@ type Supervisor struct {
 	scanNext    bool   // scan once the restarted server is up (a library was added or moved)
 	tsErr       string // why tailscale serve couldn't be set up
 	pending     *pending
+	sessionsEnd bool // the owner sessions of earlier runs of the app were ended
 }
 
 // pending is what the restart after an Apply does once it has the port, so a
@@ -146,7 +147,24 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	// The database matches the new config now: keep it, even if serving fails.
 	s.mu.Lock()
 	s.previous, s.pending = nil, nil
+	endSessions := !s.sessionsEnd
 	s.mu.Unlock()
+	// A browser session lasts as long as the app: the first start of each run
+	// ends the sessions an earlier run left (REPLY-31 §10). The restarts after
+	// a Settings save are in this run and keep them, and the command-line and
+	// Docker server keep theirs across restarts.
+	if endSessions {
+		if n, err := app.Store.EndSessions(ctx); err != nil {
+			s.Log.Warn("end browser sessions of the last run", "err", err)
+		} else {
+			s.mu.Lock()
+			s.sessionsEnd = true
+			s.mu.Unlock()
+			if n > 0 {
+				s.Log.Info("browser sessions of the last run ended", "sessions", n)
+			}
+		}
+	}
 	app.Version = s.Version
 	serveCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
