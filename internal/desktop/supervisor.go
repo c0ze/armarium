@@ -126,7 +126,7 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	}
 	// Take the port before the database changes: a start that can't listen
 	// must leave the database as the old config expects it.
-	ln, err := net.Listen("tcp", cfg.Listen)
+	ln, err := server.Listen(cfg.Listen)
 	if err != nil {
 		return false, err
 	}
@@ -284,8 +284,12 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 		return err
 	}
 	oldPort, newPort := port(old), port(next)
+	// A new port must be free on every address the server will use: for
+	// devices at home that includes 0.0.0.0 and 127.0.0.1 (server.Listen). The
+	// same port on more addresses can't be checked while this server holds it;
+	// the restart checks it and undoes the change if it is taken.
 	if newPort != oldPort {
-		ln, err := net.Listen("tcp", next.Listen)
+		ln, err := server.Listen(next.Listen)
 		if err != nil {
 			//lint:ignore ST1005 shown to the owner as a sentence
 			return fmt.Errorf("Port %d is in use by another program. Choose another port.", newPort)
@@ -412,8 +416,14 @@ func (s *Supervisor) Tailscale(ctx context.Context) httpapi.TailscaleStatus {
 // friendly turns a start-up error into a sentence for the tray and Settings.
 func friendly(err error) string {
 	msg := err.Error()
-	if !strings.Contains(msg, "address already in use") && !strings.Contains(msg, "Only one usage of each socket address") {
+	if !server.AddrInUse(err) && !strings.Contains(msg, "address already in use") && !strings.Contains(msg, "Only one usage of each socket address") {
 		return msg
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "listen" && op.Addr != nil {
+		if _, p, err := net.SplitHostPort(op.Addr.String()); err == nil {
+			return fmt.Sprintf("Port %s is in use by another program. Quit it, or choose another port in Settings.", p)
+		}
 	}
 	// "listen tcp 127.0.0.1:8580: bind: address already in use"
 	if _, rest, ok := strings.Cut(msg, "listen tcp "); ok {

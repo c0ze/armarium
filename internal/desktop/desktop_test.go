@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -339,6 +340,54 @@ func TestApplyRollsBackWhenListenFails(t *testing.T) {
 	}
 }
 
+// Devices at home listens on every address. A program holding only the IPv4
+// side of the port must be noticed at the save (REPLY-31 §8): on Windows the
+// dual-stack listen succeeds beside it and the browser's 127.0.0.1 hangs.
+func TestApplyRefusesPortHeldOnlyOnIPv4(t *testing.T) {
+	h := start(t)
+	busy, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	port := busy.Addr().(*net.TCPAddr).Port
+	before, _ := os.ReadFile(h.s.Paths.Config)
+	err = h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "home", Port: port}})
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("Port %d is in use", port)) {
+		t.Fatalf("apply: %v", err)
+	}
+	if after, _ := os.ReadFile(h.s.Paths.Config); string(after) != string(before) {
+		t.Fatal("config changed")
+	}
+}
+
+// The same holder appearing between the save and the restart: the start
+// refuses the port and the change is undone.
+func TestApplyUndoesHomeWhenIPv4SideTakenAtRestart(t *testing.T) {
+	h := start(t)
+	oldURL := h.wait(func(st State) bool { return st.Running }).URL
+	before, _ := os.ReadFile(h.s.Paths.Config)
+	newPort := freePort(t)
+	var squatter net.Listener
+	h.s.beforeReload = func() { squatter, _ = net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", newPort)) }
+	defer func() {
+		if squatter != nil {
+			squatter.Close()
+		}
+	}()
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "home", Port: newPort}}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.waitFrom(n, func(st State) bool { return st.Running && st.Err != "" })
+	if st.URL != oldURL || !strings.Contains(st.Err, fmt.Sprintf("Port %d is in use", newPort)) {
+		t.Fatalf("after failed reload: %+v (old %s)", st, oldURL)
+	}
+	if after, _ := os.ReadFile(h.s.Paths.Config); string(after) != string(before) {
+		t.Fatal("the previous config was not restored")
+	}
+}
+
 func TestOpenBrowserCommand(t *testing.T) {
 	name, args := browserCommand("darwin", "http://127.0.0.1:8580/")
 	if name != "open" || len(args) != 1 {
@@ -356,6 +405,10 @@ func TestFriendly(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	if got := friendly(errors.New("listen tcp :8580: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.")); !strings.HasPrefix(got, "Port 8580 is in use") {
+		t.Errorf("%q", got)
+	}
+	probe := &net.OpError{Op: "listen", Net: "tcp4", Addr: &net.TCPAddr{IP: net.IPv4zero, Port: 8590}, Err: os.NewSyscallError("bind", syscall.EADDRINUSE)}
+	if got := friendly(probe); !strings.HasPrefix(got, "Port 8590 is in use") {
 		t.Errorf("%q", got)
 	}
 	if got := friendly(errors.New("config: bad")); got != "config: bad" {
