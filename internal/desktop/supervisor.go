@@ -59,7 +59,8 @@ type Supervisor struct {
 	scanNext    bool   // scan once the restarted server is up (a library was added or moved)
 	tsErr       string // why tailscale serve couldn't be set up
 	pending     *pending
-	sessionsEnd bool // the owner sessions of earlier runs of the app were ended
+	sessionsEnd bool   // the owner sessions of earlier runs of the app were ended
+	lastFolder  string // the folder last chosen in the folder dialog
 }
 
 // pending is what the restart after an Apply does once it has the port, so a
@@ -404,8 +405,36 @@ func (s *Supervisor) updateTailscale(ctx context.Context, off, on bool, oldPort,
 	s.mu.Unlock()
 }
 
-// ChooseFolder implements httpapi.Host.
-func (s *Supervisor) ChooseFolder(ctx context.Context) (string, error) { return chooseFolder(ctx) }
+// ChooseFolder implements httpapi.Host. The dialog opens where the last
+// chosen folder is, so a second library next to the first is one click away.
+func (s *Supervisor) ChooseFolder(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	last := s.lastFolder
+	s.mu.Unlock()
+	path, err := pickFolder(ctx, startFolder(last))
+	if err == nil && path != "" {
+		s.mu.Lock()
+		s.lastFolder = path
+		s.mu.Unlock()
+	}
+	return path, err
+}
+
+var pickFolder = chooseFolder // a test hook
+
+// startFolder is where the dialog opens after last was chosen: the folder that
+// holds it, or "" (the system's choice) when that is gone.
+func startFolder(last string) string {
+	if last == "" {
+		return ""
+	}
+	for _, dir := range []string{filepath.Dir(last), last} {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
 
 // Tailscale implements httpapi.Host.
 func (s *Supervisor) Tailscale(ctx context.Context) httpapi.TailscaleStatus {

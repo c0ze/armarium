@@ -9,11 +9,25 @@ import (
 	"github.com/c0ze/armarium/internal/httpapi"
 )
 
-// chooseFolder shows the macOS folder picker in front of other windows.
-func chooseFolder(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "osascript",
-		"-e", "tell me to activate",
-		"-e", `POSIX path of (choose folder with prompt "Choose a folder for Armarium")`).Output()
+// folderScript shows the folder picker in front of other windows, opening in
+// the folder given as its argument, if any.
+const folderScript = `on run argv
+	tell me to activate
+	set msg to "Choose a folder for Armarium"
+	if (count of argv) > 0 then
+		return POSIX path of (choose folder with prompt msg default location (POSIX file (item 1 of argv)))
+	end if
+	return POSIX path of (choose folder with prompt msg)
+end run`
+
+// chooseFolder shows the macOS folder picker in front of other windows,
+// opening in start when it is set.
+func chooseFolder(ctx context.Context, start string) (string, error) {
+	args := []string{"-e", folderScript}
+	if start != "" {
+		args = append(args, start)
+	}
+	out, err := exec.CommandContext(ctx, "osascript", args...).Output()
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && strings.Contains(string(ee.Stderr), "-128") { // User canceled.

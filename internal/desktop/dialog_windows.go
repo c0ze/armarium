@@ -2,20 +2,251 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"os/exec"
+	"runtime"
 	"strings"
+	"syscall"
+	"unsafe"
 
 	"github.com/c0ze/armarium/internal/httpapi"
+	"golang.org/x/sys/windows"
 )
 
-// The folder dialog runs in PowerShell. The owner clicks "Choose folder…" in
-// the browser, so the browser owns the foreground, and Windows doesn't let
-// this PowerShell (a child of the tray app) take it: a dialog owned by a
-// hidden form opens behind the browser. So the script shows an invisible
-// owner form and brings it to the front by attaching to the foreground
-// window's input thread (AttachThreadInput, then SetForegroundWindow and
-// BringWindowToTop); the dialog opens over its owner. If that helper fails
-// to compile or run, the dialog still opens, maybe behind the browser.
+// chooseFolder shows Windows' own folder picker (IFileOpenDialog, the
+// Explorer-style one) from this process, opening in start when it is set.
+//
+// It used to run the classic "Browse For Folder" dialog in PowerShell, which
+// cost seconds per pick: starting powershell.exe, compiling the foreground
+// helper with Add-Type, and shutting down again before the path came back
+// (REPLY-33 §2). If the native dialog can't be created at all, that script
+// is still the fallback.
+func chooseFolder(ctx context.Context, start string) (string, error) {
+	path, err := nativeFolderDialog(ctx, start)
+	if errors.Is(err, errNoNativeDialog) {
+		return powershellFolderDialog(ctx, start)
+	}
+	return path, err
+}
+
+var errNoNativeDialog = errors.New("the folder dialog is not available")
+
+var (
+	ole32   = windows.NewLazySystemDLL("ole32.dll")
+	shell32 = windows.NewLazySystemDLL("shell32.dll")
+	user32  = windows.NewLazySystemDLL("user32.dll")
+
+	procCoCreateInstance            = ole32.NewProc("CoCreateInstance")
+	procSHCreateItemFromParsingName = shell32.NewProc("SHCreateItemFromParsingName")
+	procCreateWindowExW             = user32.NewProc("CreateWindowExW")
+	procDestroyWindow               = user32.NewProc("DestroyWindow")
+	procIsWindow                    = user32.NewProc("IsWindow")
+	procSetLayeredWindowAttributes  = user32.NewProc("SetLayeredWindowAttributes")
+	procGetForegroundWindow         = user32.NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessId    = user32.NewProc("GetWindowThreadProcessId")
+	procAttachThreadInput           = user32.NewProc("AttachThreadInput")
+	procSetForegroundWindow         = user32.NewProc("SetForegroundWindow")
+	procBringWindowToTop            = user32.NewProc("BringWindowToTop")
+	procGetSystemMetrics            = user32.NewProc("GetSystemMetrics")
+	procPostMessageW                = user32.NewProc("PostMessageW")
+	clsidFileOpenDialog             = windows.GUID{Data1: 0xDC1C5A9C, Data2: 0xE88A, Data3: 0x4DDE, Data4: [8]byte{0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7}}
+	iidIFileOpenDialog              = windows.GUID{Data1: 0xD57C7288, Data2: 0xD4AD, Data3: 0x4768, Data4: [8]byte{0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60}}
+	iidIShellItem                   = windows.GUID{Data1: 0x43826D1E, Data2: 0xE718, Data3: 0x42EE, Data4: [8]byte{0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE}}
+)
+
+const (
+	clsctxInprocServer = 0x1
+	// FOS_NOCHANGEDIR | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST
+	folderOptions  = 0x8 | 0x20 | 0x40 | 0x800
+	sigdnFilesys   = 0x80058000 // SIGDN_FILESYSPATH
+	errorCancelled = 0x800704C7 // HRESULT_FROM_WIN32(ERROR_CANCELLED)
+	wmClose        = 0x0010
+
+	wsPopup        = 0x80000000
+	wsVisible      = 0x10000000
+	wsExToolWindow = 0x00000080
+	wsExTopmost    = 0x00000008
+	wsExLayered    = 0x00080000
+	lwaAlpha       = 0x2
+	smCxScreen     = 0
+	smCyScreen     = 1
+)
+
+// The methods used, by their index in the COM vtables (IUnknown's three
+// first, then IModalWindow::Show, then IFileDialog's in declaration order).
+const (
+	vtRelease        = 2
+	vtShow           = 3
+	vtSetOptions     = 9
+	vtGetOptions     = 10
+	vtSetFolder      = 12
+	vtSetTitle       = 17
+	vtGetResult      = 20
+	vtGetDisplayName = 5 // IShellItem
+)
+
+// comObject is a COM interface pointer: a pointer to its method table.
+type comObject struct{ vtbl *[32]uintptr }
+
+// comCall calls method i of obj and returns its HRESULT.
+func comCall(obj *comObject, i int, args ...uintptr) uint32 {
+	r, _, _ := syscall.SyscallN(obj.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(obj))}, args...)...)
+	return uint32(r)
+}
+
+func release(obj *comObject) {
+	if obj != nil {
+		comCall(obj, vtRelease)
+	}
+}
+
+type dialogResult struct {
+	path string
+	err  error
+}
+
+// nativeFolderDialog runs the dialog on a thread of its own: COM and the
+// dialog's window need one single-threaded apartment for their whole life.
+// errNoNativeDialog means nothing was shown.
+func nativeFolderDialog(ctx context.Context, start string) (string, error) {
+	done := make(chan dialogResult, 1)
+	owners := make(chan uintptr, 1)
+	go func() {
+		runtime.LockOSThread() // never unlocked: the thread ends with the goroutine
+		path, err := showFolderDialog(start, owners)
+		done <- dialogResult{path, err}
+	}()
+	var owner uintptr
+	stop, cancelled := ctx.Done(), false
+	for {
+		select {
+		case r := <-done:
+			if cancelled && r.err == nil {
+				return "", ctx.Err()
+			}
+			return r.path, r.err
+		case owner = <-owners:
+		case <-stop:
+			// The request is gone (Armarium is stopping, or the page was
+			// closed): close the dialog by closing its owner window.
+			stop, cancelled = nil, true
+		}
+		if cancelled && owner != 0 {
+			procPostMessageW.Call(owner, wmClose, 0, 0)
+			owner = 0
+		}
+	}
+}
+
+func showFolderDialog(start string, owners chan<- uintptr) (string, error) {
+	if err := procCoCreateInstance.Find(); err != nil {
+		return "", errNoNativeDialog
+	}
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err != nil && err != syscall.Errno(windows.S_FALSE) {
+		return "", errNoNativeDialog
+	}
+	defer windows.CoUninitialize()
+	var dlg *comObject
+	if hr, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidFileOpenDialog)), 0, clsctxInprocServer,
+		uintptr(unsafe.Pointer(&iidIFileOpenDialog)), uintptr(unsafe.Pointer(&dlg))); uint32(hr) != 0 || dlg == nil {
+		return "", errNoNativeDialog
+	}
+	defer release(dlg)
+
+	var opts uint32
+	comCall(dlg, vtGetOptions, uintptr(unsafe.Pointer(&opts)))
+	if hr := comCall(dlg, vtSetOptions, uintptr(opts|folderOptions)); hr != 0 {
+		return "", errNoNativeDialog
+	}
+	if title, err := windows.UTF16PtrFromString("Choose a folder for Armarium"); err == nil {
+		comCall(dlg, vtSetTitle, uintptr(unsafe.Pointer(title)))
+	}
+	if start != "" {
+		if p, err := windows.UTF16PtrFromString(start); err == nil {
+			var item *comObject
+			if hr, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(p)), 0,
+				uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&item))); uint32(hr) == 0 && item != nil {
+				comCall(dlg, vtSetFolder, uintptr(unsafe.Pointer(item)))
+				release(item)
+			}
+		}
+	}
+
+	owner := frontOwner()
+	if owner != 0 {
+		owners <- owner
+		defer func() {
+			if ok, _, _ := procIsWindow.Call(owner); ok != 0 {
+				procDestroyWindow.Call(owner)
+			}
+		}()
+	}
+	switch hr := comCall(dlg, vtShow, owner); {
+	case hr == errorCancelled:
+		return "", httpapi.ErrCancelled
+	case hr != 0:
+		// The owner was closed under it (the request went away), or the
+		// dialog failed after it was shown: nothing was chosen.
+		return "", httpapi.ErrCancelled
+	}
+	var item *comObject
+	if hr := comCall(dlg, vtGetResult, uintptr(unsafe.Pointer(&item))); hr != 0 || item == nil {
+		return "", httpapi.ErrCancelled
+	}
+	defer release(item)
+	var name *uint16
+	if hr := comCall(item, vtGetDisplayName, sigdnFilesys, uintptr(unsafe.Pointer(&name))); hr != 0 || name == nil {
+		//lint:ignore ST1005 shown to the owner as a sentence
+		return "", errors.New("Choose a folder on a drive, or type its path.")
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(name))
+	return windows.UTF16PtrToString(name), nil
+}
+
+// frontOwner makes the dialog's owner: an invisible 1x1 window in the middle
+// of the screen, brought in front of the browser.
+//
+// The owner clicks "Choose folder…" in the browser, so the browser owns the
+// foreground, and Windows doesn't let the tray app take it: a dialog of ours
+// would open behind the browser. Attaching to the foreground window's input
+// thread lets this thread bring its own window to the front; the dialog then
+// opens over it. 0 means no owner: the dialog still opens, maybe behind.
+func frontOwner() uintptr {
+	class, _ := windows.UTF16PtrFromString("STATIC") // a system class: nothing to register
+	title, _ := windows.UTF16PtrFromString("Armarium")
+	cx, _, _ := procGetSystemMetrics.Call(smCxScreen)
+	cy, _, _ := procGetSystemMetrics.Call(smCyScreen)
+	owner, _, _ := procCreateWindowExW.Call(wsExToolWindow|wsExTopmost|wsExLayered,
+		uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)), wsPopup|wsVisible,
+		cx/2, cy/2, 1, 1, 0, 0, 0, 0)
+	if owner == 0 {
+		return 0
+	}
+	procSetLayeredWindowAttributes.Call(owner, 0, 0, lwaAlpha) // fully transparent
+	fg, _, _ := procGetForegroundWindow.Call()
+	them, _, _ := procGetWindowThreadProcessId.Call(fg, 0)
+	me := uintptr(windows.GetCurrentThreadId())
+	attached := false
+	if them != 0 && them != me {
+		r, _, _ := procAttachThreadInput.Call(me, them, 1)
+		attached = r != 0
+	}
+	procBringWindowToTop.Call(owner)
+	procSetForegroundWindow.Call(owner)
+	if attached {
+		procAttachThreadInput.Call(me, them, 0)
+	}
+	return owner
+}
+
+// The fallback: the classic dialog in PowerShell. The browser owns the
+// foreground, and Windows doesn't let this PowerShell (a child of the tray
+// app) take it: a dialog owned by a hidden form opens behind the browser. So
+// the script shows an invisible owner form and brings it to the front by
+// attaching to the foreground window's input thread (AttachThreadInput, then
+// SetForegroundWindow and BringWindowToTop); the dialog opens over its owner.
+// If that helper fails to compile or run, the dialog still opens, maybe
+// behind the browser. $start is the folder to open in.
 const folderScript = `$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 try {
@@ -52,14 +283,16 @@ try {
 	$d = New-Object System.Windows.Forms.FolderBrowserDialog
 	$d.Description = 'Choose a folder for Armarium'
 	$d.ShowNewFolderButton = $false
+	if ($start -and (Test-Path -LiteralPath $start -PathType Container)) { $d.SelectedPath = $start }
 	if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output $d.SelectedPath }
 } finally {
 	$owner.Close()
 	$owner.Dispose()
 }`
 
-func chooseFolder(ctx context.Context) (string, error) {
-	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", encodedCommand(folderScript))
+func powershellFolderDialog(ctx context.Context, start string) (string, error) {
+	script := "$start = " + psQuote(start) + "\n" + folderScript
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", encodedCommand(script))
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
@@ -71,3 +304,6 @@ func chooseFolder(ctx context.Context) (string, error) {
 	}
 	return path, nil
 }
+
+// psQuote is s as a single-quoted PowerShell string.
+func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

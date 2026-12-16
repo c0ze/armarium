@@ -478,6 +478,37 @@ func TestApplyUndoesHomeWhenIPv4SideTakenAtRestart(t *testing.T) {
 	}
 }
 
+// The folder dialog opens where the last chosen folder is (REPLY-33 §2).
+func TestChooseFolderStartsNextToTheLastChoice(t *testing.T) {
+	parent := t.TempDir()
+	books := filepath.Join(parent, "Books")
+	os.Mkdir(books, 0o755)
+	var starts []string
+	answer := books
+	defer func(old func(context.Context, string) (string, error)) { pickFolder = old }(pickFolder)
+	pickFolder = func(_ context.Context, start string) (string, error) {
+		starts = append(starts, start)
+		if answer == "" {
+			return "", httpapi.ErrCancelled
+		}
+		return answer, nil
+	}
+	s := &Supervisor{}
+	ctx := context.Background()
+	if p, err := s.ChooseFolder(ctx); err != nil || p != books {
+		t.Fatalf("first pick: %q %v", p, err)
+	}
+	answer = "" // cancelled: the last choice stays
+	s.ChooseFolder(ctx)
+	s.ChooseFolder(ctx)
+	if len(starts) != 3 || starts[0] != "" || starts[1] != parent || starts[2] != parent {
+		t.Fatalf("dialog started in %q", starts)
+	}
+	if got := startFolder(filepath.Join(t.TempDir(), "gone", "Comics")); got != "" {
+		t.Fatalf("a vanished folder: %q", got)
+	}
+}
+
 func TestOpenBrowserCommand(t *testing.T) {
 	name, args := browserCommand("darwin", "http://127.0.0.1:8580/")
 	if name != "open" || len(args) != 1 {

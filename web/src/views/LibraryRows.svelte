@@ -21,7 +21,9 @@
   let checks = $state<Record<string, FolderCheck>>({});
   let typed = $state('');
   let error = $state('');
-  let busy = $state(false);
+  // What is being waited for: the folder dialog, or the look at a folder.
+  let waiting = $state<'' | 'dialog' | 'folder'>('');
+  const busy = $derived(waiting !== '');
 
   async function add(path: string) {
     path = path.trim();
@@ -31,7 +33,7 @@
       error = 'That folder is already in the list.';
       return;
     }
-    busy = true;
+    waiting = 'folder';
     try {
       const c = await check(path);
       checks[path] = c;
@@ -45,18 +47,22 @@
     } catch (e) {
       error = (e as Error).message;
     } finally {
-      busy = false;
+      waiting = '';
     }
   }
 
   async function pick() {
     error = '';
+    waiting = 'dialog';
+    let r: { path: string } | undefined;
     try {
-      const r = await choose();
-      if (r?.path) await add(r.path);
+      r = await choose();
     } catch (e) {
       error = (e as Error).message;
+    } finally {
+      waiting = '';
     }
+    if (r?.path) await add(r.path);
   }
 
   function remove(i: number) {
@@ -90,7 +96,7 @@
 
 <div class="add">
   {#if canChoose}
-    <button onclick={pick} disabled={busy}>Choose folder…</button>
+    <button onclick={pick} disabled={busy}>{waiting === 'dialog' ? 'Choosing…' : 'Choose folder…'}</button>
     <span class="muted small">or type a path:</span>
   {/if}
   <form onsubmit={(e) => { e.preventDefault(); add(typed); }}>
@@ -98,6 +104,12 @@
     <button disabled={busy || !typed.trim()}>Add</button>
   </form>
 </div>
+<p class="waiting" role="status" aria-live="polite">
+  {#if waiting}
+    <span class="pulse" aria-hidden="true"></span>
+    {waiting === 'dialog' ? 'The folder dialog is open. Choose a folder there, or cancel it.' : 'Looking at the folder…'}
+  {/if}
+</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>
@@ -110,6 +122,11 @@
   .add form { display: flex; gap: 0.7rem; flex: 1; min-width: 16rem; }
   .add input { flex: 1; }
   .small { font-size: 13px; }
+  .waiting { display: flex; align-items: center; gap: 0.6rem; margin: 0; font-size: 13px; color: var(--amber); }
+  .waiting:empty { display: none; }
+  .pulse { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--amber); animation: pulse 1.4s var(--ease) infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
   @media (max-width: 640px) {
     li { grid-template-columns: 1fr auto; }
     .path { grid-column: 1 / -1; grid-row: 2; }
