@@ -1,12 +1,15 @@
 <script lang="ts">
   import { api, type Library } from '../lib/api';
   import { link, navigate, router } from '../lib/router.svelte';
+  import { catalog } from '../lib/catalog.svelte';
   import Icon from './Icon.svelte';
 
   let { libraries, admin, onLogout }: { libraries: Library[]; admin: boolean; onLogout: () => void } = $props();
 
   let counts = $state<Record<string, number>>({});
+  // Loaded again when the catalogue changes (Settings → Save and restart).
   $effect(() => {
+    void catalog.version;
     for (const s of ['reading', 'unread', 'read'] as const) {
       api.items({ status: s, limit: 1 }).then((p) => (counts = { ...counts, [s]: p.total })).catch(() => {});
     }
