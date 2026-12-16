@@ -10,12 +10,15 @@
     check,
     choose,
     onremove,
+    fresh,
   }: {
     libs: LibrarySettings[];
     canChoose: boolean;
     check: (path: string) => Promise<FolderCheck>;
     choose: () => Promise<{ path: string } | undefined>;
     onremove?: (lib: LibrarySettings, index: number) => void;
+    /** Rows that saving will make a new library: their old one was removed. */
+    fresh?: (lib: LibrarySettings) => boolean;
   } = $props();
 
   let checks = $state<Record<string, FolderCheck>>({});
@@ -74,7 +77,7 @@
 {#if libs.length}
   <ul class="rows">
     {#each libs as lib, i (lib.root)}
-      <li>
+      <li class:fresh={fresh?.(lib)}>
         <input aria-label="Library name" bind:value={lib.name} maxlength="60" />
         <span class="path" title={lib.root}><bdi dir="ltr">{lib.root}</bdi></span>
         {#if lib.calibre}
@@ -86,6 +89,13 @@
           </div>
         {/if}
         <button class="quiet" onclick={() => remove(i)} aria-label="Remove {lib.name}">Remove</button>
+        {#if fresh?.(lib)}
+          <p class="note small">
+            <span class="caps tag new">New library</span>
+            You removed this folder's library and added the folder back. Saving scans it again as a new library;
+            the reading progress of the removed one is not kept.
+          </p>
+        {/if}
         {#if checks[lib.root] && !checks[lib.root].ok}<p class="error small">{checks[lib.root].error}</p>{/if}
       </li>
     {/each}
@@ -117,7 +127,10 @@
   li { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr auto auto; gap: 0.7rem; align-items: center; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
   .path { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
   .tag { padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 3px; }
-  li .error { grid-column: 1 / -1; margin: 0; }
+  li .error, li .note { grid-column: 1 / -1; margin: 0; }
+  li.fresh { border-bottom-color: var(--amber); }
+  .note { color: var(--text-2); line-height: 1.5; }
+  .new { display: inline-block; margin-right: 0.5rem; padding: 0.15rem 0.45rem; color: var(--amber); border-color: var(--amber); }
   .add { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
   .add form { display: flex; gap: 0.7rem; flex: 1; min-width: 16rem; }
   .add input { flex: 1; }

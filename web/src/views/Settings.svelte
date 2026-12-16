@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, ApiError, type LibrarySettings, type SettingsInfo } from '../lib/api';
-  import { libraryChanges, passwordProblem, settingsFor, waitFor, waitForRestart } from '../lib/setup';
+  import { addedBack, libraryChanges, passwordProblem, settingsFor, waitFor, waitForRestart } from '../lib/setup';
   import { catalogChanged } from '../lib/catalog.svelte';
   import { onDestroy } from 'svelte';
   import LibraryRows from './LibraryRows.svelte';
@@ -44,8 +44,9 @@
   load();
 
   function askRemove(lib: LibrarySettings, index: number) {
-    // A library that isn't saved yet has nothing to lose.
-    if (!original.some((o) => o.root === lib.root)) {
+    // A library that isn't saved yet has nothing to lose, nor has a folder
+    // added back after its library was removed.
+    if (!original.some((o) => o.root === lib.root) || addedBack(lib, original, removed)) {
       libs = libs.filter((_, j) => j !== index);
       return;
     }
@@ -136,7 +137,8 @@
     <section>
       <h2>Libraries</h2>
       <p class="muted">Armarium only reads these folders. Renaming a library keeps its reading progress.</p>
-      <LibraryRows bind:libs canChoose={true} check={api.checkFolder} choose={api.chooseFolder} onremove={askRemove} />
+      <LibraryRows bind:libs canChoose={true} check={api.checkFolder} choose={api.chooseFolder} onremove={askRemove}
+        fresh={(lib) => addedBack(lib, original, removed)} />
       {#if confirming}
         <div class="confirm" role="alertdialog" aria-label="Remove library">
           <p>

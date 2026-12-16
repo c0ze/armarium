@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultName, libraryChanges, passwordProblem, readCode, settingsFor, uniqueName, waitFor, waitForRestart } from './setup';
+import { addedBack, defaultName, libraryChanges, passwordProblem, readCode, settingsFor, uniqueName, waitFor, waitForRestart } from './setup';
 
 describe('readCode', () => {
   it('takes the code from the setup link fragment', () => {
@@ -113,5 +113,21 @@ describe('waitForRestart', () => {
   });
   it('gives up when the server never comes back', async () => {
     expect(await waitForRestart(async () => false, { downMs: 10, upMs: 20, everyMs: 1 })).toBe(false);
+  });
+});
+
+describe('addedBack', () => {
+  const before = [
+    { name: 'Comics', root: '/c', kind: 'comics' as const, calibre: false },
+    { name: 'Books', root: '/b', kind: 'books' as const, calibre: false },
+  ];
+  it('marks the folder of a removed library added back', () => {
+    expect(addedBack({ ...before[0] }, before, ['Comics'])).toBe(true);
+    expect(addedBack({ ...before[0], name: 'Comics 2' }, before, ['Comics'])).toBe(true);
+  });
+  it('leaves kept and new folders alone', () => {
+    expect(addedBack({ ...before[1] }, before, ['Comics'])).toBe(false);
+    expect(addedBack({ name: 'New', root: '/n', kind: 'books', calibre: false }, before, ['Comics'])).toBe(false);
+    expect(addedBack({ ...before[0] }, before, [])).toBe(false);
   });
 });
