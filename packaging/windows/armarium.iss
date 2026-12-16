@@ -54,6 +54,10 @@ Filename: "{app}\Armarium.exe"; Description: "Start Armarium"; Flags: postinstal
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  // MB_SETFOREGROUND ($10000) or MB_TOPMOST ($40000): the uninstaller's questions come to the
+  // front. Started from Settings > Installed apps, a question could otherwise
+  // open behind the Settings window and the uninstall seemed to hang.
+  InFront = $50000;
 
 // The tray app holds a named mutex; ask it to close before files are removed.
 function InitializeUninstall(): Boolean;
@@ -62,7 +66,7 @@ begin
   while CheckForMutexes('ArmariumDesktopRunning') do
   begin
     if MsgBox('Armarium is still running. Quit it from its icon in the taskbar notification area, then click OK.',
-      mbInformation, MB_OKCANCEL) = IDCANCEL then
+      mbInformation, MB_OKCANCEL or InFront) = IDCANCEL then
     begin
       Result := False;
       Exit;
@@ -128,7 +132,7 @@ begin
   if Code <= 100 then
     Exit;
   if MsgBox('Also remove the Windows Firewall rules that let other devices reach Armarium?' + #13#10#13#10 +
-    'Windows will ask for permission.', mbConfirmation, MB_YESNO) <> IDYES then
+    'Windows will ask for permission.', mbConfirmation, MB_YESNO or InFront) <> IDYES then
     Exit;
   // Exit code 0: no rule is left.
   if ShellExec('runas', PowerShell(),
@@ -138,7 +142,7 @@ begin
   Log(Format('Removing the firewall rules failed or was declined: code %d.', [Code]));
   MsgBox('The firewall rules are still there. To remove them yourself:' + #13#10#13#10 +
     'Open Windows Security, then Firewall & network protection, then Allow an app through firewall. ' +
-    'Click Change settings, select armarium.exe and click Remove.', mbInformation, MB_OK);
+    'Click Change settings, select armarium.exe and click Remove.', mbInformation, MB_OK or InFront);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -156,7 +160,7 @@ begin
     if DirExists(Data) and not UninstallSilent() then
       if MsgBox('Also delete your Armarium settings and reading progress?' + #13#10#13#10 +
         'Your book and comic files are not touched either way. Keep them if you might install Armarium again.',
-        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2 or InFront) = IDYES then
         DelTree(Data, True, True, True);
   end;
 end;
