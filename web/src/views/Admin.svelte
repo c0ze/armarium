@@ -4,6 +4,7 @@
   import Icon from './Icon.svelte';
   import PairPhone from './PairPhone.svelte';
   import { link } from '../lib/router.svelte';
+  import { domAnchor, holdInView } from '../lib/anchor';
 
   let { admin }: { admin: boolean } = $props();
   let libraries = $state<Library[]>([]);
@@ -26,9 +27,22 @@
     }
   }
   $effect(() => { if (admin) load(); });
-  // The desktop app's "Pair a phone…" opens /admin#pair.
+  // The desktop app's "Pair a phone…" opens /admin#pair. The lists above the
+  // pairing section load after the page, so it is held in view while they
+  // arrive (until the reader scrolls), and again on every move to #pair.
+  let letGo: (() => void) | undefined;
+  function showHash() {
+    letGo?.();
+    letGo = location.hash === '#pair' ? holdInView(domAnchor('pair')) : undefined;
+  }
   $effect(() => {
-    if (admin && location.hash === '#pair') requestAnimationFrame(() => document.getElementById('pair')?.scrollIntoView());
+    if (!admin) return;
+    showHash();
+    addEventListener('hashchange', showHash);
+    return () => {
+      removeEventListener('hashchange', showHash);
+      letGo?.();
+    };
   });
 
   function startPolling() {
@@ -155,7 +169,7 @@
     </ul>
   </section>
 
-  <div id="pair"><PairPhone onchange={async () => { tokens = await api.tokens(); }} /></div>
+  <div id="pair" class="anchor"><PairPhone onchange={async () => { tokens = await api.tokens(); }} /></div>
 
   <section>
     <div class="bar"><h2>Connecting apps</h2></div>
@@ -192,6 +206,7 @@
   dt { padding-top: 0.15rem; }
   dd { margin: 0; color: var(--text-2); font-size: 14px; }
   .center { margin: 20vh auto; text-align: center; }
+  .anchor { scroll-margin-top: 1rem; }
   @media (max-width: 700px) { dl { grid-template-columns: 1fr; } .new { flex-direction: column; } }
   @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 </style>

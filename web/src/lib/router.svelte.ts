@@ -35,7 +35,11 @@ export function navigate(href: string, replace = false) {
   if (replace) history.replaceState(null, '', href);
   else history.pushState(null, '', href);
   router.route = parse();
-  if (!replace) window.scrollTo(0, 0);
+  // A link to a section (/admin#pair) scrolls to it, also when the URL
+  // already names it: the page listens for hashchange, which pushState
+  // doesn't fire by itself.
+  if (location.hash) dispatchEvent(new HashChangeEvent('hashchange'));
+  else if (!replace) window.scrollTo(0, 0);
 }
 
 addEventListener('popstate', () => (router.route = parse()));
@@ -47,7 +51,7 @@ export function link(node: HTMLAnchorElement) {
     const url = new URL(node.href);
     if (url.origin !== location.origin || node.target) return;
     e.preventDefault();
-    navigate(url.pathname + url.search);
+    navigate(url.pathname + url.search + url.hash);
   };
   node.addEventListener('click', onClick);
   return { destroy: () => node.removeEventListener('click', onClick) };
