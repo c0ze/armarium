@@ -25,7 +25,7 @@ end run`
 func chooseFolder(ctx context.Context, start string) (string, error) {
 	args := []string{"-e", folderScript}
 	if start != "" {
-		args = append(args, start)
+		args = append(args, "--", start)
 	}
 	out, err := exec.CommandContext(ctx, "osascript", args...).Output()
 	if err != nil {

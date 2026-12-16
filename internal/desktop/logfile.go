@@ -79,7 +79,7 @@ func (l *logFile) Write(p []byte) (int, error) {
 	}
 	n, err := l.f.Write(p)
 	l.size += int64(n)
-	if l.syncing == nil {
+	if !l.closed && l.syncing == nil {
 		l.syncing = time.AfterFunc(logSyncDelay, l.flush)
 	}
 	return n, err

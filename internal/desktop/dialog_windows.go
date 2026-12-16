@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -88,15 +89,9 @@ const (
 // comObject is a COM interface pointer: a pointer to its method table.
 type comObject struct{ vtbl *[32]uintptr }
 
-// comCall calls method i of obj and returns its HRESULT.
-func comCall(obj *comObject, i int, args ...uintptr) uint32 {
-	r, _, _ := syscall.SyscallN(obj.vtbl[i], append([]uintptr{uintptr(unsafe.Pointer(obj))}, args...)...)
-	return uint32(r)
-}
-
 func release(obj *comObject) {
 	if obj != nil {
-		comCall(obj, vtRelease)
+		syscall.SyscallN(obj.vtbl[vtRelease], uintptr(unsafe.Pointer(obj)))
 	}
 }
 
@@ -154,19 +149,19 @@ func showFolderDialog(start string, owners chan<- uintptr) (string, error) {
 	defer release(dlg)
 
 	var opts uint32
-	comCall(dlg, vtGetOptions, uintptr(unsafe.Pointer(&opts)))
-	if hr := comCall(dlg, vtSetOptions, uintptr(opts|folderOptions)); hr != 0 {
+	syscall.SyscallN(dlg.vtbl[vtGetOptions], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(&opts)))
+	if hr, _, _ := syscall.SyscallN(dlg.vtbl[vtSetOptions], uintptr(unsafe.Pointer(dlg)), uintptr(opts|folderOptions)); uint32(hr) != 0 {
 		return "", errNoNativeDialog
 	}
 	if title, err := windows.UTF16PtrFromString("Choose a folder for Armarium"); err == nil {
-		comCall(dlg, vtSetTitle, uintptr(unsafe.Pointer(title)))
+		syscall.SyscallN(dlg.vtbl[vtSetTitle], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(title)))
 	}
 	if start != "" {
 		if p, err := windows.UTF16PtrFromString(start); err == nil {
 			var item *comObject
 			if hr, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(p)), 0,
 				uintptr(unsafe.Pointer(&iidIShellItem)), uintptr(unsafe.Pointer(&item))); uint32(hr) == 0 && item != nil {
-				comCall(dlg, vtSetFolder, uintptr(unsafe.Pointer(item)))
+				syscall.SyscallN(dlg.vtbl[vtSetFolder], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(item)))
 				release(item)
 			}
 		}
@@ -181,21 +176,21 @@ func showFolderDialog(start string, owners chan<- uintptr) (string, error) {
 			}
 		}()
 	}
-	switch hr := comCall(dlg, vtShow, owner); {
-	case hr == errorCancelled:
+	switch hr, _, _ := syscall.SyscallN(dlg.vtbl[vtShow], uintptr(unsafe.Pointer(dlg)), owner); {
+	case uint32(hr) == errorCancelled:
 		return "", httpapi.ErrCancelled
-	case hr != 0:
+	case uint32(hr) != 0:
 		// The owner was closed under it (the request went away), or the
 		// dialog failed after it was shown: nothing was chosen.
 		return "", httpapi.ErrCancelled
 	}
 	var item *comObject
-	if hr := comCall(dlg, vtGetResult, uintptr(unsafe.Pointer(&item))); hr != 0 || item == nil {
+	if hr, _, _ := syscall.SyscallN(dlg.vtbl[vtGetResult], uintptr(unsafe.Pointer(dlg)), uintptr(unsafe.Pointer(&item))); uint32(hr) != 0 || item == nil {
 		return "", httpapi.ErrCancelled
 	}
 	defer release(item)
 	var name *uint16
-	if hr := comCall(item, vtGetDisplayName, sigdnFilesys, uintptr(unsafe.Pointer(&name))); hr != 0 || name == nil {
+	if hr, _, _ := syscall.SyscallN(item.vtbl[vtGetDisplayName], uintptr(unsafe.Pointer(item)), sigdnFilesys, uintptr(unsafe.Pointer(&name))); uint32(hr) != 0 || name == nil {
 		//lint:ignore ST1005 shown to the owner as a sentence
 		return "", errors.New("Choose a folder on a drive, or type its path.")
 	}
@@ -246,7 +241,7 @@ func frontOwner() uintptr {
 // attaching to the foreground window's input thread (AttachThreadInput, then
 // SetForegroundWindow and BringWindowToTop); the dialog opens over its owner.
 // If that helper fails to compile or run, the dialog still opens, maybe
-// behind the browser. $start is the folder to open in.
+// behind the browser. $env:ARMARIUM_START is the folder to open in.
 const folderScript = `$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 try {
@@ -283,7 +278,7 @@ try {
 	$d = New-Object System.Windows.Forms.FolderBrowserDialog
 	$d.Description = 'Choose a folder for Armarium'
 	$d.ShowNewFolderButton = $false
-	if ($start -and (Test-Path -LiteralPath $start -PathType Container)) { $d.SelectedPath = $start }
+	if ($env:ARMARIUM_START -and (Test-Path -LiteralPath $env:ARMARIUM_START -PathType Container)) { $d.SelectedPath = $env:ARMARIUM_START }
 	if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output $d.SelectedPath }
 } finally {
 	$owner.Close()
@@ -291,8 +286,8 @@ try {
 }`
 
 func powershellFolderDialog(ctx context.Context, start string) (string, error) {
-	script := "$start = " + psQuote(start) + "\n" + folderScript
-	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", encodedCommand(script))
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", encodedCommand(folderScript))
+	cmd.Env = append(os.Environ(), "ARMARIUM_START="+start)
 	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
@@ -304,6 +299,3 @@ func powershellFolderDialog(ctx context.Context, start string) (string, error) {
 	}
 	return path, nil
 }
-
-// psQuote is s as a single-quoted PowerShell string.
-func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
