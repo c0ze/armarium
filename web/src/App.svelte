@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, ApiError, type Library, type Session } from './lib/api';
   import { router, navigate, link } from './lib/router.svelte';
+  import { catalog } from './lib/catalog.svelte';
+  import { untrack } from 'svelte';
   import Login from './views/Login.svelte';
   import Sidebar from './views/Sidebar.svelte';
   import Wall from './views/Wall.svelte';
@@ -26,6 +28,11 @@
     }
   }
   refresh();
+  // Settings restarted the server, or its scan finished: reload the sidebar's libraries.
+  $effect(() => {
+    if (catalog.version === 0 || !untrack(() => session?.authenticated)) return;
+    api.libraries().then((l) => (libraries = l)).catch(() => {});
+  });
 
   const route = $derived(router.route);
   const bare = $derived(route.name === 'reader' || route.name === 'viewer' || route.name === 'login' || route.name === 'setup');

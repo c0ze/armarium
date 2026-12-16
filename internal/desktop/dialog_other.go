@@ -7,6 +7,6 @@ import (
 	"errors"
 )
 
-func chooseFolder(context.Context) (string, error) {
+func chooseFolder(context.Context, string) (string, error) {
 	return "", errors.New("type the folder's path instead")
 }

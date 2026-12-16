@@ -77,6 +77,11 @@ func (t *tray) ready(ctx context.Context) {
 			case <-open.ClickedCh:
 				t.browse("/")
 			case <-pair.ClickedCh:
+				// The page scrolls to the pairing section itself, also while
+				// its lists are still loading. This opens a new browser tab
+				// each time: the OS hands a URL to the default browser
+				// (open, or FileProtocolHandler on Windows), and no browser
+				// lets that reuse a tab already showing Armarium.
 				t.browse("/admin#pair")
 			case <-settings.ClickedCh:
 				t.browse("/settings")

@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -89,6 +90,46 @@ func TestLogFileRotates(t *testing.T) {
 	}
 }
 
+// The first lines reach armarium.log, flushed, right after a start: no
+// settings save or restart is needed (REPLY-31 §4).
+func TestLogFileFlushesSoonAfterWriting(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewLogFile(dir, 1<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := w.(*logFile)
+	synced := make(chan struct{}, 8)
+	l.mu.Lock()
+	l.sync = func(f *os.File) error { synced <- struct{}{}; return f.Sync() }
+	l.mu.Unlock()
+	log := slog.New(slog.NewTextHandler(w, nil))
+	log.Info("armarium desktop starting")
+	log.Info("armarium listening")
+	select {
+	case <-synced:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the log was not flushed after its first lines")
+	}
+	name := filepath.Join(dir, "armarium.log")
+	data, _ := os.ReadFile(name)
+	if fi, err := os.Stat(name); err != nil || fi.Size() != int64(len(data)) ||
+		!strings.Contains(string(data), "armarium desktop starting") || !strings.Contains(string(data), "armarium listening") {
+		t.Fatalf("log after flush: %v %q", err, data)
+	}
+	// Lines after the flush go on into the same file.
+	log.Info("scan done")
+	w.Close()
+	if data, _ := os.ReadFile(name); !strings.Contains(string(data), "scan done") || strings.Count(string(data), "\n") != 3 {
+		t.Fatalf("log after close: %q", data)
+	}
+	select {
+	case <-synced:
+	default:
+		t.Fatal("Close did not sync")
+	}
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -109,14 +150,16 @@ type harness struct {
 	cancel context.CancelFunc
 }
 
-func start(t *testing.T) *harness {
+func start(t *testing.T) *harness { t.Helper(); return startIn(t, t.TempDir(), freePort(t)) }
+
+// startIn runs a Supervisor on the config and data in dir, as a new run of the app.
+func startIn(t *testing.T, dir string, port int) *harness {
 	t.Helper()
-	dir := t.TempDir()
 	h := &harness{t: t, done: make(chan error, 1)}
 	h.s = &Supervisor{
 		Paths:       Paths{Config: filepath.Join(dir, "armarium.toml"), Data: filepath.Join(dir, "data"), Logs: filepath.Join(dir, "logs")},
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-		DefaultPort: freePort(t),
+		DefaultPort: port,
 		OnState: func(st State) {
 			h.mu.Lock()
 			h.states = append(h.states, st)
@@ -126,16 +169,25 @@ func start(t *testing.T) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	go func() { h.done <- h.s.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-h.done:
-		case <-time.After(10 * time.Second):
-			t.Error("supervisor did not stop")
-		}
-	})
+	t.Cleanup(h.stop)
 	h.wait(func(st State) bool { return st.Running })
 	return h
+}
+
+// stop quits the app the way the tray's Quit does.
+func (h *harness) stop() {
+	h.cancel()
+	select {
+	case err, ok := <-h.done:
+		if ok {
+			close(h.done)
+			if err != nil {
+				h.t.Error(err)
+			}
+		}
+	case <-time.After(10 * time.Second):
+		h.t.Error("supervisor did not stop")
+	}
 }
 
 // wait returns the first state after `after` that matches.
@@ -176,6 +228,45 @@ func TestSupervisorFirstRunWritesManagedConfig(t *testing.T) {
 	}
 	if c.Desktop == nil || c.Desktop.Network != "local" || c.Desktop.Port != h.s.DefaultPort {
 		t.Fatalf("config %+v", c.Desktop)
+	}
+}
+
+// A Settings save restarts the server in this run of the app and keeps the
+// browser logged in (REPLY-31 §7). Quitting the app and starting it again
+// ends the browser sessions but keeps API tokens (REPLY-31 §10).
+func TestBrowserSessionsLastAsLongAsTheApp(t *testing.T) {
+	dir := t.TempDir()
+	h := startIn(t, dir, freePort(t))
+	ctx := context.Background()
+	st := h.s.current().Store
+	if err := st.AddSession(ctx, "session-digest", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddToken(ctx, "phone", "token-digest"); err != nil {
+		t.Fatal(err)
+	}
+	newPort := freePort(t)
+	h.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: newPort}})
+	if ok, err := h.s.current().Store.SessionValid(ctx, "session-digest"); err != nil || !ok {
+		t.Fatalf("the Settings restart logged the browser out: %v %v", ok, err)
+	}
+	h.stop()
+
+	again := startIn(t, dir, freePort(t))
+	st = again.s.current().Store
+	if ok, err := st.SessionValid(ctx, "session-digest"); err != nil || ok {
+		t.Fatalf("a session of the last run is still valid: %v %v", ok, err)
+	}
+	if ok, err := st.TokenValid(ctx, "token-digest"); err != nil || !ok {
+		t.Fatalf("an API token was lost: %v %v", ok, err)
+	}
+	// A session made in this run survives this run's restarts.
+	if err := st.AddSession(ctx, "new-session", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	again.apply(httpapi.Change{Settings: config.Settings{Network: "local", Port: freePort(t)}})
+	if ok, _ := again.s.current().Store.SessionValid(ctx, "new-session"); !ok {
+		t.Fatal("a session of this run ended at a Settings restart")
 	}
 }
 
@@ -339,6 +430,85 @@ func TestApplyRollsBackWhenListenFails(t *testing.T) {
 	}
 }
 
+// Devices at home listens on every address. A program holding only the IPv4
+// side of the port must be noticed at the save (REPLY-31 §8): on Windows the
+// dual-stack listen succeeds beside it and the browser's 127.0.0.1 hangs.
+func TestApplyRefusesPortHeldOnlyOnIPv4(t *testing.T) {
+	h := start(t)
+	busy, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	port := busy.Addr().(*net.TCPAddr).Port
+	before, _ := os.ReadFile(h.s.Paths.Config)
+	err = h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "home", Port: port}})
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("Port %d is in use", port)) {
+		t.Fatalf("apply: %v", err)
+	}
+	if after, _ := os.ReadFile(h.s.Paths.Config); string(after) != string(before) {
+		t.Fatal("config changed")
+	}
+}
+
+// The same holder appearing between the save and the restart: the start
+// refuses the port and the change is undone.
+func TestApplyUndoesHomeWhenIPv4SideTakenAtRestart(t *testing.T) {
+	h := start(t)
+	oldURL := h.wait(func(st State) bool { return st.Running }).URL
+	before, _ := os.ReadFile(h.s.Paths.Config)
+	newPort := freePort(t)
+	var squatter net.Listener
+	h.s.beforeReload = func() { squatter, _ = net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", newPort)) }
+	defer func() {
+		if squatter != nil {
+			squatter.Close()
+		}
+	}()
+	n := h.count()
+	if err := h.s.Apply(context.Background(), httpapi.Change{Settings: config.Settings{Network: "home", Port: newPort}}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.waitFrom(n, func(st State) bool { return st.Running && st.Err != "" })
+	if st.URL != oldURL || !strings.Contains(st.Err, fmt.Sprintf("Port %d is in use", newPort)) {
+		t.Fatalf("after failed reload: %+v (old %s)", st, oldURL)
+	}
+	if after, _ := os.ReadFile(h.s.Paths.Config); string(after) != string(before) {
+		t.Fatal("the previous config was not restored")
+	}
+}
+
+// The folder dialog opens where the last chosen folder is (REPLY-33 §2).
+func TestChooseFolderStartsNextToTheLastChoice(t *testing.T) {
+	parent := t.TempDir()
+	books := filepath.Join(parent, "Books")
+	os.Mkdir(books, 0o755)
+	var starts []string
+	answer := books
+	defer func(old func(context.Context, string) (string, error)) { pickFolder = old }(pickFolder)
+	pickFolder = func(_ context.Context, start string) (string, error) {
+		starts = append(starts, start)
+		if answer == "" {
+			return "", httpapi.ErrCancelled
+		}
+		return answer, nil
+	}
+	s := &Supervisor{}
+	ctx := context.Background()
+	if p, err := s.ChooseFolder(ctx); err != nil || p != books {
+		t.Fatalf("first pick: %q %v", p, err)
+	}
+	answer = "" // cancelled: the last choice stays
+	s.ChooseFolder(ctx)
+	s.ChooseFolder(ctx)
+	if len(starts) != 3 || starts[0] != "" || starts[1] != parent || starts[2] != parent {
+		t.Fatalf("dialog started in %q", starts)
+	}
+	if got := startFolder(filepath.Join(t.TempDir(), "gone", "Comics")); got != "" {
+		t.Fatalf("a vanished folder: %q", got)
+	}
+}
+
 func TestOpenBrowserCommand(t *testing.T) {
 	name, args := browserCommand("darwin", "http://127.0.0.1:8580/")
 	if name != "open" || len(args) != 1 {
@@ -356,6 +526,10 @@ func TestFriendly(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	if got := friendly(errors.New("listen tcp :8580: bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.")); !strings.HasPrefix(got, "Port 8580 is in use") {
+		t.Errorf("%q", got)
+	}
+	probe := &net.OpError{Op: "listen", Net: "tcp4", Addr: &net.TCPAddr{IP: net.IPv4zero, Port: 8590}, Err: os.NewSyscallError("bind", syscall.EADDRINUSE)}
+	if got := friendly(probe); !strings.HasPrefix(got, "Port 8590 is in use") {
 		t.Errorf("%q", got)
 	}
 	if got := friendly(errors.New("config: bad")); got != "config: bad" {

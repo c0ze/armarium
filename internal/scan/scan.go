@@ -4,6 +4,7 @@
 package scan
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -103,6 +105,9 @@ func (s *Scanner) claim(ctx context.Context, only string, async bool) ([]store.L
 		rollback()
 		return nil, err
 	}
+	// Scan in the order the libraries were added, not by name, so a first
+	// scan numbers the items of the library added first first (REPLY-34).
+	slices.SortFunc(libs, func(a, b store.Library) int { return cmp.Compare(a.ID, b.ID) })
 	if only != "" {
 		found := false
 		for _, lib := range libs {

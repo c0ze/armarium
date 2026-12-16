@@ -280,3 +280,47 @@ func TestScannerCloseRefusesNewStarts(t *testing.T) {
 		t.Fatalf("Start after Close: got %v, want context.Canceled", err)
 	}
 }
+
+// Items are numbered in the order their libraries were added, not by library
+// name: comics added before books get the first numbers (REPLY-34).
+func TestFirstScanNumbersLibrariesInTheOrderAdded(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	tu.WriteZip(t, first, "Zagor 018.cbz", page())
+	tu.WriteZip(t, first, "Teksas 001.cbz", page())
+	tu.WriteZip(t, second, "Saga #01.cbz", page())
+	tu.WriteZip(t, second, "Saga #02.cbz", page())
+	// "Zebra" sorts after "Alpha" but was added first.
+	sc, st := newScanner(t,
+		config.Library{Name: "Zebra comics", Root: first, Kind: "comics"},
+		config.Library{Name: "Alpha comics", Root: second, Kind: "comics"})
+	ctx := context.Background()
+	libs, err := st.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int64{}
+	for _, l := range libs {
+		ids[l.Name] = l.ID
+	}
+	if ids["Zebra comics"] >= ids["Alpha comics"] {
+		t.Fatalf("library ids %v", ids)
+	}
+	if err := sc.Run(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := st.Items(ctx, store.ItemFilter{Limit: 10})
+	if err != nil || len(items) != 4 {
+		t.Fatalf("items %v %v", items, err)
+	}
+	maxFirst, minSecond := int64(0), int64(1<<62)
+	for _, it := range items {
+		if it.LibraryID == ids["Zebra comics"] {
+			maxFirst = max(maxFirst, it.ID)
+		} else {
+			minSecond = min(minSecond, it.ID)
+		}
+	}
+	if maxFirst > minSecond {
+		t.Fatalf("the library added second got lower item numbers: first library up to %d, second from %d", maxFirst, minSecond)
+	}
+}

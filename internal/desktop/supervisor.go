@@ -59,6 +59,8 @@ type Supervisor struct {
 	scanNext    bool   // scan once the restarted server is up (a library was added or moved)
 	tsErr       string // why tailscale serve couldn't be set up
 	pending     *pending
+	sessionsEnd bool   // the owner sessions of earlier runs of the app were ended
+	lastFolder  string // the folder last chosen in the folder dialog
 }
 
 // pending is what the restart after an Apply does once it has the port, so a
@@ -126,7 +128,7 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	}
 	// Take the port before the database changes: a start that can't listen
 	// must leave the database as the old config expects it.
-	ln, err := net.Listen("tcp", cfg.Listen)
+	ln, err := server.Listen(cfg.Listen)
 	if err != nil {
 		return false, err
 	}
@@ -146,7 +148,24 @@ func (s *Supervisor) runOnce(ctx context.Context) (started bool, err error) {
 	// The database matches the new config now: keep it, even if serving fails.
 	s.mu.Lock()
 	s.previous, s.pending = nil, nil
+	endSessions := !s.sessionsEnd
 	s.mu.Unlock()
+	// A browser session lasts as long as the app: the first start of each run
+	// ends the sessions an earlier run left (REPLY-31 §10). The restarts after
+	// a Settings save are in this run and keep them, and the command-line and
+	// Docker server keep theirs across restarts.
+	if endSessions {
+		if n, err := app.Store.EndSessions(ctx); err != nil {
+			s.Log.Warn("end browser sessions of the last run", "err", err)
+		} else {
+			s.mu.Lock()
+			s.sessionsEnd = true
+			s.mu.Unlock()
+			if n > 0 {
+				s.Log.Info("browser sessions of the last run ended", "sessions", n)
+			}
+		}
+	}
 	app.Version = s.Version
 	serveCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
@@ -284,8 +303,12 @@ func (s *Supervisor) Apply(ctx context.Context, ch httpapi.Change) error {
 		return err
 	}
 	oldPort, newPort := port(old), port(next)
+	// A new port must be free on every address the server will use: for
+	// devices at home that includes 0.0.0.0 and 127.0.0.1 (server.Listen). The
+	// same port on more addresses can't be checked while this server holds it;
+	// the restart checks it and undoes the change if it is taken.
 	if newPort != oldPort {
-		ln, err := net.Listen("tcp", next.Listen)
+		ln, err := server.Listen(next.Listen)
 		if err != nil {
 			//lint:ignore ST1005 shown to the owner as a sentence
 			return fmt.Errorf("Port %d is in use by another program. Choose another port.", newPort)
@@ -382,8 +405,36 @@ func (s *Supervisor) updateTailscale(ctx context.Context, off, on bool, oldPort,
 	s.mu.Unlock()
 }
 
-// ChooseFolder implements httpapi.Host.
-func (s *Supervisor) ChooseFolder(ctx context.Context) (string, error) { return chooseFolder(ctx) }
+// ChooseFolder implements httpapi.Host. The dialog opens where the last
+// chosen folder is, so a second library next to the first is one click away.
+func (s *Supervisor) ChooseFolder(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	last := s.lastFolder
+	s.mu.Unlock()
+	path, err := pickFolder(ctx, startFolder(last))
+	if err == nil && path != "" {
+		s.mu.Lock()
+		s.lastFolder = path
+		s.mu.Unlock()
+	}
+	return path, err
+}
+
+var pickFolder = chooseFolder // a test hook
+
+// startFolder is where the dialog opens after last was chosen: the folder that
+// holds it, or "" (the system's choice) when that is gone.
+func startFolder(last string) string {
+	if last == "" {
+		return ""
+	}
+	for _, dir := range []string{filepath.Dir(last), last} {
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
 
 // Tailscale implements httpapi.Host.
 func (s *Supervisor) Tailscale(ctx context.Context) httpapi.TailscaleStatus {
@@ -412,8 +463,14 @@ func (s *Supervisor) Tailscale(ctx context.Context) httpapi.TailscaleStatus {
 // friendly turns a start-up error into a sentence for the tray and Settings.
 func friendly(err error) string {
 	msg := err.Error()
-	if !strings.Contains(msg, "address already in use") && !strings.Contains(msg, "Only one usage of each socket address") {
+	if !server.AddrInUse(err) && !strings.Contains(msg, "address already in use") && !strings.Contains(msg, "Only one usage of each socket address") {
 		return msg
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "listen" && op.Addr != nil {
+		if _, p, err := net.SplitHostPort(op.Addr.String()); err == nil {
+			return fmt.Sprintf("Port %s is in use by another program. Quit it, or choose another port in Settings.", p)
+		}
 	}
 	// "listen tcp 127.0.0.1:8580: bind: address already in use"
 	if _, rest, ok := strings.Cut(msg, "listen tcp "); ok {

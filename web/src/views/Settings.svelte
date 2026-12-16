@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, ApiError, type LibrarySettings, type SettingsInfo } from '../lib/api';
-  import { libraryChanges, passwordProblem, settingsFor, waitFor, waitForRestart } from '../lib/setup';
+  import { addedBack, libraryChanges, passwordProblem, settingsFor, waitFor, waitForRestart } from '../lib/setup';
+  import { catalogChanged } from '../lib/catalog.svelte';
+  import { onDestroy } from 'svelte';
   import LibraryRows from './LibraryRows.svelte';
   import NetworkChoice from './NetworkChoice.svelte';
 
@@ -42,8 +44,9 @@
   load();
 
   function askRemove(lib: LibrarySettings, index: number) {
-    // A library that isn't saved yet has nothing to lose.
-    if (!original.some((o) => o.root === lib.root)) {
+    // A library that isn't saved yet has nothing to lose, nor has a folder
+    // added back after its library was removed.
+    if (!original.some((o) => o.root === lib.root) || addedBack(lib, original, removed)) {
       libs = libs.filter((_, j) => j !== index);
       return;
     }
@@ -73,6 +76,9 @@
         await waitForRestart(healthy);
         restarting = false;
         await load();
+        // The sidebar's counts and libraries come from before the restart.
+        catalogChanged();
+        followScan();
       } else {
         // The page may only fetch its own origin (CSP connect-src 'self'), so
         // a new port can't be polled: wait for this one to close, give the
@@ -86,6 +92,20 @@
     } finally {
       saving = false;
     }
+  }
+
+  // A library added in the save is scanned after the restart: reload the
+  // counts again once that scan is done.
+  let gone = false;
+  onDestroy(() => (gone = true));
+  async function followScan() {
+    try {
+      if (!(await api.scanStatus()).running) return;
+    } catch {
+      return;
+    }
+    const done = await waitFor(async () => gone || !(await api.scanStatus()).running, 30 * 60 * 1000, 1500);
+    if (done && !gone) catalogChanged();
   }
 
   async function changePassword(e: SubmitEvent) {
@@ -117,7 +137,8 @@
     <section>
       <h2>Libraries</h2>
       <p class="muted">Armarium only reads these folders. Renaming a library keeps its reading progress.</p>
-      <LibraryRows bind:libs canChoose={true} check={api.checkFolder} choose={api.chooseFolder} onremove={askRemove} />
+      <LibraryRows bind:libs canChoose={true} check={api.checkFolder} choose={api.chooseFolder} onremove={askRemove}
+        fresh={(lib) => addedBack(lib, original, removed)} />
       {#if confirming}
         <div class="confirm" role="alertdialog" aria-label="Remove library">
           <p>

@@ -114,7 +114,7 @@ func (a *App) Serve(ctx context.Context, opts ServeOptions) error {
 	}
 	ln := opts.Listener
 	if ln == nil {
-		if ln, err = net.Listen("tcp", a.Cfg.Listen); err != nil {
+		if ln, err = Listen(a.Cfg.Listen); err != nil {
 			return err
 		}
 	}

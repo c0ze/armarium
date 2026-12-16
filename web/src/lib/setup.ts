@@ -79,3 +79,10 @@ export async function waitForRestart(
   await waitFor(async () => !(await up().catch(() => false)), downMs, everyMs);
   return waitFor(up, upMs, everyMs);
 }
+
+/** Whether lib is a folder whose library was removed in this edit and then
+ * added back: saving makes it a new library, scanned from scratch, and the
+ * reading progress of the removed one is gone. */
+export function addedBack(lib: LibrarySettings, before: LibrarySettings[], removed: string[]): boolean {
+  return before.some((o) => o.root === lib.root && removed.includes(o.name));
+}

@@ -18,3 +18,13 @@ func (s *Store) ResetSessionsIfPasswordChanged(ctx context.Context, passwordHash
 	}
 	return seen != "", s.SetMeta(ctx, "password", fingerprint)
 }
+
+// EndSessions ends every owner session: browsers must log in again. API
+// tokens are untouched, so paired phones and apps keep working.
+func (s *Store) EndSessions(ctx context.Context) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, "DELETE FROM session")
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
