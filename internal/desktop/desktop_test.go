@@ -90,6 +90,46 @@ func TestLogFileRotates(t *testing.T) {
 	}
 }
 
+// The first lines reach armarium.log, flushed, right after a start: no
+// settings save or restart is needed (REPLY-31 §4).
+func TestLogFileFlushesSoonAfterWriting(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewLogFile(dir, 1<<20, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := w.(*logFile)
+	synced := make(chan struct{}, 8)
+	l.mu.Lock()
+	l.sync = func(f *os.File) error { synced <- struct{}{}; return f.Sync() }
+	l.mu.Unlock()
+	log := slog.New(slog.NewTextHandler(w, nil))
+	log.Info("armarium desktop starting")
+	log.Info("armarium listening")
+	select {
+	case <-synced:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the log was not flushed after its first lines")
+	}
+	name := filepath.Join(dir, "armarium.log")
+	data, _ := os.ReadFile(name)
+	if fi, err := os.Stat(name); err != nil || fi.Size() != int64(len(data)) ||
+		!strings.Contains(string(data), "armarium desktop starting") || !strings.Contains(string(data), "armarium listening") {
+		t.Fatalf("log after flush: %v %q", err, data)
+	}
+	// Lines after the flush go on into the same file.
+	log.Info("scan done")
+	w.Close()
+	if data, _ := os.ReadFile(name); !strings.Contains(string(data), "scan done") || strings.Count(string(data), "\n") != 3 {
+		t.Fatalf("log after close: %q", data)
+	}
+	select {
+	case <-synced:
+	default:
+		t.Fatal("Close did not sync")
+	}
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
