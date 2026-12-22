@@ -330,7 +330,7 @@ def check_css() -> tuple[list[str], dict[str, float]]:
     if unknown_in_light:
         errors.append(f"Light theme sets custom properties the default palette lacks: {unknown_in_light}")
 
-    # Text on the surfaces it is set on. --muted is not used on --card (4.27:1 at night).
+    # Text on the surfaces it is set on, inline code and the closing night band included.
     pairs = [
         ("--ink", "--paper"),
         ("--ink-2", "--paper"),
@@ -342,6 +342,13 @@ def check_css() -> tuple[list[str], dict[str, float]]:
         ("--ink", "--card"),
         ("--ink-2", "--card"),
         ("--brass", "--card"),
+        ("--ink-2", "--code-inline-bg"),
+        ("--muted", "--code-inline-bg"),
+        ("--brass", "--band"),
+        ("--night-ink", "--night"),
+        ("--night-ink-2", "--night"),
+        ("--night-muted", "--night"),
+        ("--night-brass", "--night"),
         ("--on-brass", "--brass-fill"),
         ("--on-brass", "--brass-fill-hover"),
         ("--cream", "--books-fill"),
@@ -353,8 +360,11 @@ def check_css() -> tuple[list[str], dict[str, float]]:
         ("--parchment-ink", "--catalogue-card"),
         ("--parchment-ink-2", "--catalogue-card"),
         ("--parchment-brass", "--catalogue-card"),
+        ("--parchment-ink-2", "--parchment-code"),
+        ("--catalogue-mark", "--catalogue-card"),
         ("--term-ink", "--term-bg"),
         ("--term-comment", "--term-bg"),
+        ("--term-comment", "--term-bar"),
     ]
 
     min_ratios: dict[str, float] = {}

@@ -97,7 +97,7 @@
       themeToggle.setAttribute('aria-pressed', String(isDark));
     }
     if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#17191a' : '#f1ebdd');
+      metaTheme.setAttribute('content', isDark ? '#17191a' : '#f3eee3');
     }
   }
 
@@ -293,6 +293,17 @@
   const panels = tabs.map((tab) => document.getElementById(tab.dataset.panel));
   const tablist = document.querySelector('.setup-tabs');
 
+  // styles.css stacks the tabs on a phone; the arrow keys follow the direction they are laid out in.
+  const tabsStacked = () => getComputedStyle(tablist).flexDirection === 'column';
+
+  // A command that runs past its terminal can be scrolled from the keyboard; one that fits is not a tab stop.
+  function syncScrollFocus() {
+    document.querySelectorAll('.code-block pre').forEach((pre) => {
+      if (pre.scrollWidth > pre.clientWidth) pre.tabIndex = 0;
+      else pre.removeAttribute('tabindex');
+    });
+  }
+
   function selectTab(index, focus = false) {
     tabs.forEach((tab, i) => {
       const selected = i === index;
@@ -301,6 +312,7 @@
       tab.tabIndex = selected ? 0 : -1;
       panels[i].hidden = !selected;
     });
+    syncScrollFocus();
     if (focus) tabs[index].focus();
   }
 
@@ -314,8 +326,9 @@
       tab.addEventListener('click', () => selectTab(index));
       tab.addEventListener('keydown', (event) => {
         let next;
-        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-        if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+        const stacked = tabsStacked();
+        if (event.key === (stacked ? 'ArrowDown' : 'ArrowRight')) next = (index + 1) % tabs.length;
+        if (event.key === (stacked ? 'ArrowUp' : 'ArrowLeft')) next = (index - 1 + tabs.length) % tabs.length;
         if (event.key === 'Home') next = 0;
         if (event.key === 'End') next = tabs.length - 1;
         if (next !== undefined) {
@@ -325,11 +338,19 @@
       });
     });
     selectTab(0);
+    const syncTablist = () => {
+      tablist.setAttribute('aria-orientation', tabsStacked() ? 'vertical' : 'horizontal');
+      syncScrollFocus();
+    };
+    syncTablist();
+    window.addEventListener('resize', syncTablist);
+    document.fonts?.ready.then(syncScrollFocus);
   }
 
   // ===== CLIPBOARD COPY =====
   const status = document.querySelector('.copy-status');
   let statusTimer;
+  let copiedButton;
   document.querySelectorAll('[data-copy]').forEach((button) => {
     if (!navigator.clipboard?.writeText) return;
     button.hidden = false;
@@ -337,11 +358,17 @@
       try {
         await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent);
         status.textContent = copyMessages.success;
+        copiedButton?.classList.remove('copied');
+        copiedButton = button;
+        button.classList.add('copied');
       } catch {
         status.textContent = copyMessages.failed;
       }
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => { status.textContent = ''; }, 3500);
+      statusTimer = setTimeout(() => {
+        status.textContent = '';
+        copiedButton?.classList.remove('copied');
+      }, 3500);
     });
   });
 })();
